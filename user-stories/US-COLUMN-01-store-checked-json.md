@@ -24,6 +24,7 @@ As an application developer, I want a model property stored as JSON and checked 
 - On read, text that is not JSON, or a decoded value that fails `acceptsValue`, throws `errors.E_INVALID_PERSISTED_JSON`; the row does not hydrate. Its parser cause and stored content are omitted. Both this exception and the write-value exception use the diagnostic `Invalid persisted JSON in <table>.<column>`; distinguish them by class or code, not message.
 - Hook types accept optional `attribute` and `model` arguments, but the helper does not use them or pass them to `acceptsValue`; the predicate receives only the value. `prepare` returns text or null; `consume` returns `T` or null. Neither hook performs the database write.
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
+- The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
 - The helper refuses an invalid value rather than repairing it; beyond JSON encoding on save and parsing on read, it changes nothing. Query-builder writes bypass it.
 - Lucid can skip an update before `prepare` runs when a top-level object value owns an `isDirty: false` property. Avoid that key for top-level object values in model saves; resolving arbitrary keys requires Lucid dirty-tracking changes.
 
@@ -35,11 +36,13 @@ flowchart TD
     B -->|Saving| S{"Does Lucid run prepare?"}
     S -->|No| T["Update may be skipped"]
     S -->|Yes| C{"null, or a value that can be stored as valid JSON?"}
-    C -->|No| D["The hook refuses the value; host handles the error"]
+    C -->|No| D["The hook refuses the value"]
     C -->|Yes| E["Lucid receives JSON text or null for storage"]
     B -->|Reading| F{"null, or stored data that passes the JSON checks?"}
-    F -->|No| G["Read fails; the row does not reach the application"]
+    F -->|No| G["Read fails; the row does not hydrate"]
     F -->|Yes| H["Application receives the validated value or null"]
+    D --> I["Host returns a generic public error and redacts internal diagnostics"]
+    G --> I
 ```
 
 ## Code flow
@@ -56,7 +59,7 @@ flowchart TD
     P3 -->|False| I["throw E_INVALID_JSON_COLUMN_VALUE"]
     P3 -->|Throws| X["propagate predicate error unchanged"]
     P3 -->|True| F["JSON.stringify(value)"]
-    F -->|Throws| E["throw E_JSON_COLUMN_ENCODING with cause"]
+    F -->|Throws| E["throw E_JSON_COLUMN_ENCODING with original cause"]
     F -->|Returns| U{"encoded is undefined?"}
     U -->|Yes| N["throw E_UNDEFINED_JSON_COLUMN_VALUE"]
     U -->|No| R{"acceptsValue(JSON.parse(encoded))?"}
@@ -68,7 +71,7 @@ flowchart TD
     C1 -->|Yes| P2
     C1 -->|No| C2{"value is a string?"}
     C2 -->|Yes| J["JSON.parse(value)"]
-    J -->|Throws| V["throw E_INVALID_PERSISTED_JSON"]
+    J -->|Throws| V["throw E_INVALID_PERSISTED_JSON without parser cause"]
     J -->|Returns| C3{"acceptsValue(parsed)?"}
     C2 -->|No: parsed = value| C3
     C3 -->|False| V
@@ -76,4 +79,4 @@ flowchart TD
     C3 -->|True| C5["return parsed"]
 ```
 
-**Code references:** [jsonColumn](../src/json_column.ts#L123), [type predicates](../src/json_column.ts#L53), [JsonTypePredicate](../src/types.ts#L10).
+**Code references:** [jsonColumn](../src/json_column.ts#L123), [type predicates](../src/json_column.ts#L53), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).
