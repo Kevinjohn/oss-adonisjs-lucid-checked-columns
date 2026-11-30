@@ -38,7 +38,8 @@
     "check:changed": "node --import=@poppinss/ts-exec --enable-source-maps bin/check_changed.ts",
     "precompile": "pnpm lint",
     "compile": "tsdown && tsc --emitDeclarationOnly --declaration",
-    "build": "pnpm compile"
+    "build": "pnpm compile",
+    "release": "bash bin/release_check.sh"
   },
   "c8": {
     "reporter": [

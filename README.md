@@ -1,5 +1,11 @@
 # @kevinjohn/adonisjs-lucid-checked-columns
 
+[![checks](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/actions/workflows/checks.yml)
+[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
+
+> Pre-release. Installed from GitHub releases; not on npm.
+
 Checked JSON, ISO date and ISO timestamp columns for AdonisJS Lucid models. Each helper returns
 `prepare`/`consume` options for Lucid's `@column` decorator that refuse an invalid value in both
 directions, so a corrupt row fails loudly when it is read instead of reaching the application.
@@ -77,6 +83,30 @@ validation under unchanged host validation rules; the read side continues to val
 `JsonTypePredicate` that you can call directly, compose with another factory or pass to `jsonColumn`.
 You can also supply your own type predicate with the signature `(value: unknown) => value is T`.
 
+### Typed JSON objects
+
+Write a small type predicate for a structured object and pass it to `jsonColumn`:
+
+```ts
+interface HeroBadge {
+  label: string
+  tier: 'gold' | 'silver'
+}
+
+function isHeroBadge(value: unknown): value is HeroBadge {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.label === 'string' &&
+    (record.tier === 'gold' || record.tier === 'silver') &&
+    Object.keys(record).length === 2
+  )
+}
+
+@column(jsonColumn('heroes', 'badge', isHeroBadge))
+declare badge: HeroBadge | null
+```
+
 `isoDateColumn<T>` and `isoTimestampColumn<T>` accept a host string type for the property.
 The generic is a compile-time assertion: the helpers still check canonical ISO syntax, but cannot
 prove additional rules encoded in a host subtype. For example, the host must check a business cutoff
@@ -105,10 +135,10 @@ from such an allowlist.
 an array, for example if it has holes. JSON column preparation accepts ordinary arrays and checks
 their elements and density at runtime.
 
-Since v0.3.0, the root and the type-only
-`@kevinjohn/adonisjs-lucid-checked-columns/types` entry both expose
-`JsonTypePredicate` (named `JsonValidator` up to v0.4.0), `JsonColumnOptions`, `IsoColumnOptions`, `IsoDate` and `IsoTimestamp` with the
-same type identities. The `/types` entry also resolves at runtime, so both
+Both the root and the `@kevinjohn/adonisjs-lucid-checked-columns/types` entry expose
+`JsonTypePredicate`, `JsonColumnOptions`, `IsoColumnOptions`, `IsoDate` and `IsoTimestamp` with the
+same type identities (the `/types` entry was added in v0.3.0; `JsonTypePredicate` was named
+`JsonValidator` through v0.4.0). The `/types` entry also resolves at runtime, so both
 `import type { JsonTypePredicate }` and the inline `import { type JsonTypePredicate }` form load under
 `verbatimModuleSyntax` and Node's type stripping. The branded ISO types describe values narrowed by
 their respective predicates.
