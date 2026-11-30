@@ -10,7 +10,7 @@
 - Public exports: [`index.ts`](../index.ts).
 - JSON column, type predicates and the JSON column check: [`src/json_column.ts`](../src/json_column.ts).
 - ISO date and timestamp columns and predicates: [`src/iso_column.ts`](../src/iso_column.ts).
-- Installed consumer contracts and paths: [type entry](../src/types.ts), [manifest](../package.json), [packed SQLite fixture](../tests/fixtures/release_consumer/model.ts).
+- Installed consumer contracts and paths: [type entry](../src/types.ts), [manifest](../package.json).
 - Contracts, error messages and limits: [README](../README.md). There is no separate guide.
 - Test evidence: [`tests/json_column.spec.ts`](../tests/json_column.spec.ts), [`tests/iso_column.spec.ts`](../tests/iso_column.spec.ts).
 
@@ -27,4 +27,4 @@
 - **Operator:** installation or maintenance outside ordinary application requests.
 - **Planned:** agreed target without an ordinary implemented journey.
 
-The catalogue links existing tests and the packed SQLite consumer as coverage. This refresh source-reviewed those scenarios. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.
+The catalogue links existing tests and the packed SQLite consumer as coverage. The application workflows describe the package source and its documented integration. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.
