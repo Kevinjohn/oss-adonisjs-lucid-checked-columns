@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-11-30
+
+- Document JSON column failure diagnostics. Read-side `E_INVALID_PERSISTED_JSON` omits the parser
+  error, while write-side `E_JSON_COLUMN_ENCODING` retains the encoder exception as its cause.
+  `E_INVALID_PERSISTED_JSON` and `E_INVALID_JSON_COLUMN_VALUE` share a message. Distinguish them
+  by error code or class.
+  Return a generic public error and keep sensitive diagnostics internal.
+- Document where applications can limit JSON size. Bound untrusted input before a model write
+  and enforce a stored byte limit at the database or ingestion boundary. The hooks encode and
+  parse synchronously, and the read-side type predicate runs after parsing.
+
 ## 0.5.0 - 2026-11-30
 
 - **Breaking:** Rename the exported type `JsonValidator<T>` to `JsonTypePredicate<T>` in the root
