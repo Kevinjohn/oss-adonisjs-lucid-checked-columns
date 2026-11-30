@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-11-30
+
 - **Breaking:** Rename the exported type `JsonValidator<T>` to `JsonTypePredicate<T>` in the root
   and `/types` entries. Replace each `JsonValidator` import and annotation with
   `JsonTypePredicate`; the type's shape is unchanged.
