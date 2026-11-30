@@ -2,16 +2,16 @@
 
 As an application developer, I want to import the published hooks and types into a Lucid model so my application can typecheck its declarations and read back what it writes.
 
-**Status:** Current in v0.5.0.
+**Status:** Current in v0.6.0.
 **Access:** An ESM application with Node 24 or newer, AdonisJS core 7, Lucid 22 and a configured database adapter. The [package manifest](../package.json) declares the version requirements.
-**Entry:** Install the [v0.5.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
+**Entry:** Install the [v0.6.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
 **Documentation:** [Install](../README.md#install), [Use](../README.md#use), [API](../README.md#api).
 **Source:** [Root exports](../index.ts), [type entry](../src/types.ts), [package manifest](../package.json).
 **Coverage:** [Packed consumer](../tests/fixtures/release_consumer/model.ts), [smoke script](../bin/release_consumer_smoke.sh).
 
 ## Acceptance criteria
 
-- The root exports runtime helpers, the `errors` namespace and the same types as the `/types` subpath. Those include `IsoDate`, `IsoTimestamp`, `IsoColumnOptions` and `JsonColumnOptions`. v0.5.0 exports `JsonTypePredicate<T>` through both entries. Use `JsonValidator<T>` with v0.4.0. The rename preserves the type signature.
+- The root exports runtime helpers, the `errors` namespace and the same types as the `/types` subpath. Those include `IsoDate`, `IsoTimestamp`, `IsoColumnOptions` and `JsonColumnOptions`. v0.5.0 and later export `JsonTypePredicate<T>` through both entries. Use `JsonValidator<T>` with v0.4.0. The rename preserves the type signature.
 - Since v0.3.2, the subpath also resolves to a JavaScript module without runtime helpers. It supports inline type specifiers such as `import { type JsonTypePredicate }` when compilation or type stripping preserves an empty module import.
 - A successful ISO predicate check lets the host assign the resulting branded value across either entry point. Hook declarations typecheck their write inputs even when Lucid attribute and model arguments are supplied. `consume` accepts unknown driver input.
 - Set up the Lucid adapter and the host schema, using a text column for JSON. Model saves encode checked JSON as text and keep canonical ISO strings unchanged. Model reads validate and hydrate the decoded JSON and the original ISO strings. No package-specific provider or configuration hook is required.
