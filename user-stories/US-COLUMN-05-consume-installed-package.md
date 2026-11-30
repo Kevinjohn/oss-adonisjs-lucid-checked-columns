@@ -2,25 +2,28 @@
 
 As an application developer, I want to import the published hooks and types into a Lucid model so my application can typecheck its declarations and read back what it writes.
 
-**Status:** Current in the reviewed source; the installation guide links the v0.4.0 release.
-**Access:** An ESM application using the Node, AdonisJS core and Lucid versions in the [package manifest](../package.json).
-**Entry:** Install a packaged candidate or the [v0.4.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
+**Status:** Current in v0.5.0.
+**Access:** An ESM application with Node 24 or newer, AdonisJS core 7, Lucid 22 and a configured database adapter. The [package manifest](../package.json) declares the version requirements.
+**Entry:** Install the [v0.5.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
 **Documentation:** [Install](../README.md#install), [Use](../README.md#use), [API](../README.md#api).
 **Source:** [Root exports](../index.ts), [type entry](../src/types.ts), [package manifest](../package.json).
 **Coverage:** [Packed consumer](../tests/fixtures/release_consumer/model.ts), [smoke script](../bin/release_consumer_smoke.sh).
 
 ## Acceptance criteria
 
-- The root exports runtime helpers, the `errors` namespace and types. The `/types` subpath supports type-only imports of `IsoDate`, `IsoTimestamp`, `IsoColumnOptions`, `JsonColumnOptions` and `JsonTypePredicate`. Both entry points refer to the same declarations and brands. Since v0.3.2, the subpath also resolves to a JavaScript module with no runtime helpers. It supports inline type specifiers such as `import { type JsonTypePredicate }` when compilation or type stripping preserves an empty module import.
+- The root exports runtime helpers, the `errors` namespace and the same types as the `/types` subpath. Those include `IsoDate`, `IsoTimestamp`, `IsoColumnOptions` and `JsonColumnOptions`. v0.5.0 exports `JsonTypePredicate<T>` through both entries. Use `JsonValidator<T>` with v0.4.0. The rename preserves the type signature.
+- Since v0.3.2, the subpath also resolves to a JavaScript module without runtime helpers. It supports inline type specifiers such as `import { type JsonTypePredicate }` when compilation or type stripping preserves an empty module import.
 - A successful ISO predicate check lets the host assign the resulting branded value across either entry point. Hook declarations typecheck their write inputs even when Lucid attribute and model arguments are supplied. `consume` accepts unknown driver input.
-- The candidate consumer configures a Lucid SQLite adapter and text columns; its create operation writes JSON text and canonical ISO strings. Finding the record hydrates the array and returns the original ISO strings. No package-specific provider or configuration hook is needed.
+- Set up the Lucid adapter and the host schema, using a text column for JSON. Model saves encode checked JSON as text and keep canonical ISO strings unchanged. Model reads validate and hydrate the decoded JSON and the original ISO strings. No package-specific provider or configuration hook is required.
 - A model save with an invalid date throws `errors.E_INVALID_ISO_COLUMN_VALUE`. A direct database write can store malformed JSON or JSON of the wrong shape. The next model read fails during hydration, and the host can narrow the exception to `errors.E_INVALID_PERSISTED_JSON` for the affected table and column. A saved null still hydrates as null.
 
 ## User flow
 
 ```mermaid
 flowchart TD
-    A["Declare model with installed hooks"] --> B["Create a record"]
+    I["Install the release tarball"] --> J["Import the helpers and types for that package version"]
+    J --> A["Declare model with installed hooks"]
+    A --> B["Create a record"]
     B --> C{"Accepted column values?"}
     C -->|Yes| D["Read the stored record through Lucid"]
     C -->|No| E["Save reports the invalid column"]
@@ -31,28 +34,24 @@ flowchart TD
 
 ## Code flow
 
-Scope: the smoke script and packed SQLite consumer for a candidate built from this source, including expected refusal cases. Earlier failures also exit through shell cleanup; the consumer closes connections in its finally block once that block has been entered.
+Scope: package export resolution and the application model's handoff to Lucid's column hooks. The host owns its compiler settings, schema, adapter and database writes.
 
 ```mermaid
 flowchart TD
-    A["Smoke script copies fixture and candidate tarball into temporary directory"] --> B["pnpm install"]
-    B --> C["pnpm smoke: tsc then node build/model.js"]
-    C --> P["Node loads package root and /types for the inline type import"]
-    P --> D["Configure SQLite adapter and declare ReleaseRecord"]
-    D --> E["Create text columns and check ISO values"]
-    E --> F["ReleaseRecord.create runs column prepare hooks"]
-    F --> G["db.from checks raw text storage"]
-    G --> H["ReleaseRecord.findOrFail runs consume hooks"]
-    H --> I["Assert JSON metadata, hydrated properties and null round trip"]
-    I --> J["Assert create rejects invalid date"]
-    J --> K["db.from update stores malformed or wrong-shape JSON without hooks"]
-    K --> L["Narrow the read exception and identify the affected column"]
-    L --> M["Report successful smoke check"]
-    M --> N["Finally close database connections"]
-    L -->|Assertion fails or read has an unexpected outcome| N
-    N --> O["Shell exit removes temporary fixture"]
+    A["Install the package archive in the host application"] --> C["Import column helpers from the package root"]
+    A --> D["Optionally import types from the root or /types"]
+    D --> F["Both entries resolve to the same type declarations"]
+    D -->|Preserved empty import from /types| P["JavaScript module loads without runtime helpers"]
+    C --> E["Host declares Lucid column options using jsonColumn, isoDateColumn or isoTimestampColumn"]
+    E --> G{"Lucid operation?"}
+    G -->|Model save| H["Call prepare to return JSON text, an unchanged ISO string or null"]
+    G -->|Model hydration| I["Call consume to return checked JSON, an unchanged ISO string or null"]
+    H -->|Hook throws| J["Save fails and the application receives the exception"]
+    I -->|Hook throws| K["Hydration fails and the application receives the exception"]
+    H -->|Returns| L["Lucid receives the value for persistence"]
+    I -->|Returns| M["Lucid receives the value for model hydration"]
 ```
 
-The `/types` export selects declarations during typechecking and the default JavaScript module during execution. The [packed consumer](../tests/fixtures/release_consumer/model.ts) closes the database in `finally` after the model assertions, also on failure. The [smoke script](../bin/release_consumer_smoke.sh) removes the temporary fixture on shell exit.
+The [JSON column flow](US-COLUMN-01-store-checked-json.md#code-flow) and [ISO column flow](US-COLUMN-02-store-iso-date-or-timestamp.md#code-flow) show the checks and exceptions behind these hooks.
 
-**Code references:** [packed consumer](../tests/fixtures/release_consumer/model.ts), [smoke script](../bin/release_consumer_smoke.sh), [smoke command](../tests/fixtures/release_consumer/package.json), [root exports](../index.ts), [type entry](../src/types.ts), [export map](../package.json#L23).
+**Code references:** [Root exports](../index.ts), [type entry](../src/types.ts), [export map](../package.json#L23), [JSON options](../src/json_column.ts), [ISO options](../src/iso_column.ts), [exported exceptions](../src/errors.ts).

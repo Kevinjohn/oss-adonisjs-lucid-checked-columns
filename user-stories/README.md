@@ -1,6 +1,6 @@
 # User story catalogue
 
-Reviewed against implementation `612e1719bef6d4b259ed1664133647885e790e48`. The catalogue covers both published entry points, model persistence and standalone checks.
+Reviewed against implementation `e9ce52d (v0.5.0)`. The catalogue covers both published entry points, model persistence and standalone checks.
 
 ## Index
 
