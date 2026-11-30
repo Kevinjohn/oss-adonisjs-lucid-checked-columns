@@ -25,8 +25,8 @@ the exact `table` and `column` name instead of letting corrupt rows slip through
 - **Zero setup.** Pure helper functions — no provider, no migrations, nothing to configure.
 - **Composable predicates.** Includes `isBoolean`, `isOneOf`, `isArrayOf`, `isIsoDate` and
   `isIsoTimestamp`, or pass any `(value: unknown) => value is T` predicate for structured objects.
-- **Strict, never silently repairs.** Refuses `Date`, Luxon `DateTime`, timezone offsets, sparse
-  arrays and unparseable JSON rather than coercing them into something unexpected.
+- **Strict parsing.** Date and timestamp helpers require canonical strings, and JSON columns
+  reject unparseable JSON. Use `isArrayOf` when the column should reject sparse arrays.
 - **Structured exceptions.** Throws AdonisJS exceptions (`status: 500`) carrying `code`, `table` and
   `column` — without leaking stored payload contents into error messages.
 
@@ -39,7 +39,7 @@ Requires Node.js 24+, `@adonisjs/core ^7.0.0` and `@adonisjs/lucid ^22.0.0`
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.5.0/kevinjohn-adonisjs-lucid-checked-columns-0.5.0.tgz
 ```
 
-## Quick example
+## Use
 
 ```ts
 import { BaseModel, column } from '@adonisjs/lucid/orm'
@@ -72,7 +72,7 @@ export default class Hero extends BaseModel {
 }
 ```
 
-## API & errors
+## API
 
 | Export                                            | Purpose                                                                          |
 | ------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -82,11 +82,17 @@ export default class Hero extends BaseModel {
 | `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)             |
 | `isJsonColumn(options)`                           | Detects columns declared with `jsonColumn` (pass `Model.$getColumn(name)`)       |
 
+`jsonColumn` expects JSON text storage. Use a custom predicate for validation beyond the built-in
+predicates. The ISO helpers check the date or timestamp format, so apply any stronger date or
+timestamp policy in your application.
+
+## Errors
+
 Exceptions exported on `errors`: `E_INVALID_PERSISTED_JSON`, `E_INVALID_JSON_COLUMN_VALUE`,
 `E_UNDEFINED_JSON_COLUMN_VALUE`, `E_JSON_COLUMN_ENCODING`, `E_INVALID_ISO_COLUMN_VALUE`. Types are
 also exported from `@kevinjohn/adonisjs-lucid-checked-columns/types`.
 
-## Key boundaries
+## Limits
 
 - **Text columns for JSON.** `jsonColumn` stores JSON text and parses strings on read; decoded
   scalar strings from native JSON columns are not supported.
