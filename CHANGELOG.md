@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-02
+
+- Refresh the user-story catalogue against the current implementation.
+
 ## 0.6.0 - 2026-11-30
 
 - Document JSON column failure diagnostics. Read-side `E_INVALID_PERSISTED_JSON` omits the parser
