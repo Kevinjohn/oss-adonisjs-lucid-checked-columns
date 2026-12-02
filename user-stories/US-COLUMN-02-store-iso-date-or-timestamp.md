@@ -3,7 +3,7 @@
 As an application developer, I want a date or timestamp property kept as one canonical string in both directions so that a value in any other form is refused rather than silently converted between time zones or formats.
 
 **Status:** Current.
-**Access:** Application developer who declares the Lucid model. Applies to model saves and model hydration only.
+**Access:** Application developer who declares the Lucid model. Hooks apply when Lucid includes the property in a model write or receives its column during model hydration.
 **Entry:** `@column(isoDateColumn(table, column))` or `@column(isoTimestampColumn(table, column))` on a Lucid model property. `isIsoDate(value)` and `isIsoTimestamp(value)` return true for a string in the accepted format and false otherwise, including for `null`; the column helpers pass `null` through.
 **Documentation:** [Use](../README.md#use), [API](../README.md#api), [Errors](../README.md#errors), [Limits](../README.md#limits).
 **Source:** [ISO columns](../src/iso_column.ts).
@@ -29,7 +29,7 @@ As an application developer, I want a date or timestamp property kept as one can
 
 ```mermaid
 flowchart TD
-    A["Developer declares the property with isoDateColumn or isoTimestampColumn"] --> B["Model saves or reads the property"]
+    A["Developer declares the property with isoDateColumn or isoTimestampColumn"] --> B["Model saves or loads the property through its column hook"]
     B --> C{"null or the canonical string?"}
     C -->|Yes| D["Lucid receives the unchanged value or null"]
     C -->|No| E["Save or read fails naming the column; correct the value or stored data"]

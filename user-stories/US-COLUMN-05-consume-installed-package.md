@@ -2,9 +2,9 @@
 
 As an application developer, I want to import the published hooks and types into a Lucid model so my application can typecheck its declarations and read back what it writes.
 
-**Status:** Current in v0.6.0.
+**Status:** Current in v0.7.0.
 **Access:** An ESM application with Node 24 or newer, AdonisJS core 7, Lucid 22 and a configured database adapter. The [package manifest](../package.json) declares the version requirements.
-**Entry:** Install the [v0.6.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
+**Entry:** Install the [v0.7.0 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
 **Documentation:** [Install](../README.md#install), [Use](../README.md#use), [API](../README.md#api).
 **Source:** [Root exports](../index.ts), [type entry](../src/types.ts), [package manifest](../package.json).
 **Coverage:** [Packed consumer](../tests/fixtures/release_consumer/model.ts), [smoke script](../bin/release_consumer_smoke.sh).
@@ -43,6 +43,7 @@ flowchart TD
     D --> F["Both entries resolve to the same type declarations"]
     D -->|Preserved empty import from /types| P["JavaScript module loads without runtime helpers"]
     C --> E["Host declares Lucid column options using jsonColumn, isoDateColumn or isoTimestampColumn"]
+    A -->|Install or import fails| X["Resolve version, peer or export errors before running the model"]
     E --> G{"Lucid operation?"}
     G -->|Model save| H["Call prepare to return JSON text, an unchanged ISO string or null"]
     G -->|Model hydration| I["Call consume to return checked JSON, an unchanged ISO string or null"]

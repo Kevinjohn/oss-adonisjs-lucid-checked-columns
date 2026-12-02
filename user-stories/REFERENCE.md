@@ -3,7 +3,7 @@
 ## Actors and boundaries
 
 - **Application developer**: declares Lucid model properties with the column helpers and chooses each JSON type predicate. The package provides no provider, routes, UI or `configure` hook.
-- **Lucid**: calls a column's `prepare` when a model is saved and `consume` when a model is hydrated from a row. Query-builder writes do not call them.
+- **Lucid**: calls `prepare` for declared attributes included in a model write and `consume` for recognized columns present in the adapter result. A clean update can skip preparation and an omitted column has no incoming value to consume. Direct database queries bypass model hooks.
 
 ## Shared source map
 
@@ -27,4 +27,4 @@
 - **Operator:** installation or maintenance outside ordinary application requests.
 - **Planned:** agreed target without an ordinary implemented journey.
 
-The catalogue links existing tests and the packed SQLite consumer as coverage. The application workflows describe the package source and its documented integration. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.
+The catalogue links existing tests and the packed SQLite consumer as coverage. The consumer uses its own manifest and adapter, so its round trip is evidence for that fixture’s configuration. The application workflows describe the package source and its documented integration. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.
