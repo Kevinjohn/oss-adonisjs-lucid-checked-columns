@@ -26,7 +26,7 @@ flowchart TD
     A["Check unknown input"] --> B{"Passes the chosen rule?"}
     B -->|True| C["Use the narrowed value"]
     B -->|False| D["Handle invalid input"]
-    B -->|Predicate throws| E["Handle the propagated exception"]
+    B -->|Predicate throws| E["Handle an exception from a supplied predicate"]
 ```
 
 ## Code flow

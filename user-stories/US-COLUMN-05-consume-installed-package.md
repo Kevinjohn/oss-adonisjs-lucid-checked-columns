@@ -26,10 +26,10 @@ flowchart TD
     A --> B["Create a record"]
     B --> C{"Accepted column values?"}
     C -->|Yes| D["Read the stored record through Lucid"]
-    C -->|No| E["Save reports the invalid column"]
+    C -->|No| E["Handle the hook exception"]
     D --> F{"Stored data passes hydration?"}
     F -->|Yes| G["Use hydrated properties"]
-    F -->|No| H["Read reports the invalid column"]
+    F -->|No| H["Handle the hydration exception"]
 ```
 
 ## Code flow

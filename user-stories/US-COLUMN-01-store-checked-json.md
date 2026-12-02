@@ -36,12 +36,12 @@ flowchart TD
     B -->|Saving| S{"Does Lucid run prepare?"}
     S -->|No| T["Update may be skipped"]
     S -->|Yes| C{"null, or a value that can be stored as valid JSON?"}
-    C -->|No| D["The hook refuses the value"]
+    C -->|No| D["The hook throws an error"]
     C -->|Yes| E["Lucid receives JSON text or null for storage"]
     B -->|Reading| F{"null, or stored data that passes the JSON checks?"}
     F -->|No| G["Read fails; the row does not hydrate"]
     F -->|Yes| H["Application receives the validated value or null"]
-    D --> I["Host returns a generic public error and redacts internal diagnostics"]
+    D --> I["Host handles the error; guide recommends generic public errors and redaction"]
     G --> I
 ```
 
