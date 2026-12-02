@@ -31,11 +31,11 @@ flowchart TD
 
 ## Code flow
 
-Scope: package declaration check; the write itself is host-owned.
+Scope: package declaration check; the diagram ends when the marker check returns. The host chooses how to validate, encode and write the value.
 
 ```mermaid
 flowchart TD
-    A["Host boots model if needed and calls Model.$getColumn(propertyName)"] --> A1["isJsonColumn(options)"]
+    A["Host calls Model.boot if needed, then Model.$getColumn(propertyName)"] --> A1["isJsonColumn(options)"]
     A1 --> B{"options?.meta?.checkedColumns matches package marker?"}
     B -->|Yes| C["return true"]
     B -->|No| D["return false"]

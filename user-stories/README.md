@@ -1,6 +1,6 @@
 # User story catalogue
 
-Reviewed against implementation `789dd78 (v0.6.0)`. The catalogue covers both published entry points, model persistence and standalone checks.
+Source reviewed at `fdcd78d55985436579a1e8aeb6308331509914ec` (v0.7.0). The five stories cover both package entry points, model persistence and standalone checks.
 
 ## Index
 

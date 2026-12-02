@@ -1,6 +1,6 @@
 # Capability coverage
 
-All five stories existed before this refresh. Current describes source availability under the stated conditions, not a runtime test result. No additional independently useful action was found in the public exports or package setup.
+All five original IDs and paths are retained. The source baseline is v0.7.0 (`fdcd78d`). Current describes source availability under the stated conditions, not a runtime test result. No additional independently useful action was found in the public exports or package setup.
 
 | Story                                                       | Action and public interface                                                                                           | Access                                                            | Status  | Catalogue |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- | --------- |

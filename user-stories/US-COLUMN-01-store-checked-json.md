@@ -19,26 +19,28 @@ As an application developer, I want a model property stored as JSON and checked 
 
 - On save, an accepted non-null value is written as `JSON.stringify(value)`. On read, every string is parsed with `JSON.parse`; a non-string value from the driver is validated as it is. A direct `null` input passes through either hook without validation; JSON text `null` is parsed and validated like other text.
 - The stored representation is JSON text, suitable for a text column. A decoded native scalar string is not supported: strings are always parsed as JSON, with no parse-error fallback. The host chooses a schema and adapter that use this representation.
-- On save, a non-null value must pass `acceptsValue` both before encoding and after its JSON text is parsed back, so under unchanged host validation rules whatever is written can be read back. If either check fails, the save throws `errors.E_INVALID_JSON_COLUMN_VALUE` before the hook returns a value for the model write. Read-side validation still runs for every read.
+- On save, a non-null value must pass `acceptsValue` both before encoding and after its JSON text is parsed back, so under unchanged host validation rules whatever is written can be read back. If either check fails, the save throws `errors.E_INVALID_JSON_COLUMN_VALUE` before the hook returns a value for the model write. Read-side validation runs on each stored value present in the model’s adapter result.
 - After a value passes `acceptsValue`, an encoding that returns `undefined` (a function, for example) throws `errors.E_UNDEFINED_JSON_COLUMN_VALUE`, and an encoding that throws (a `BigInt` or a cycle) throws `errors.E_JSON_COLUMN_ENCODING` with the original error as `cause`.
 - On read, text that is not JSON, or a decoded value that fails `acceptsValue`, throws `errors.E_INVALID_PERSISTED_JSON`; the row does not hydrate. Its parser cause and stored content are omitted. Both this exception and the write-value exception use the diagnostic `Invalid persisted JSON in <table>.<column>`; distinguish them by class or code, not message.
 - Hook types accept optional `attribute` and `model` arguments, but the helper does not use them or pass them to `acceptsValue`; the predicate receives only the value. `prepare` returns text or null; `consume` returns `T` or null. Neither hook performs the database write.
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
 - The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
 - The helper refuses an invalid value rather than repairing it; beyond JSON encoding on save and parsing on read, it changes nothing. Query-builder writes bypass it.
-- Lucid can skip an update before `prepare` runs when a top-level object value owns an `isDirty: false` property. Avoid that key for top-level object values in model saves; resolving arbitrary keys requires Lucid dirty-tracking changes.
+- Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L261).
 
 ## User flow
 
 ```mermaid
 flowchart TD
     A["Developer declares the property with jsonColumn and a type predicate"] --> B{"Saving or reading the model?"}
-    B -->|Saving| S{"Does Lucid run prepare?"}
-    S -->|No| T["Update may be skipped"]
+    B -->|Saving| S{"Attribute included in the Lucid write?"}
+    S -->|No| T["That value is skipped; other changed attributes can still be saved"]
     S -->|Yes| C{"null, or a value that can be stored as valid JSON?"}
     C -->|No| D["The hook throws an error"]
     C -->|Yes| E["Lucid receives JSON text or null for storage"]
-    B -->|Reading| F{"null, or stored data that passes the JSON checks?"}
+    B -->|Reading| M{"Column present in the model result?"}
+    M -->|No| N2["No value is hydrated for that column"]
+    M -->|Yes| F{"null, or stored data that passes the JSON checks?"}
     F -->|No| G["Read fails; the row does not hydrate"]
     F -->|Yes| H["Application receives the validated value or null"]
     D --> I["Host handles the error; guide recommends generic public errors and redaction"]
