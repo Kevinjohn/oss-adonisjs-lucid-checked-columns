@@ -4,7 +4,7 @@ As an application developer, I want to tell which model columns were declared wi
 
 **Status:** Current.
 **Access:** Application developer with access to the model class.
-**Entry:** `isJsonColumn(Model.$getColumn(propertyName))`, where `propertyName` is the model property name, not the database column name.
+**Entry:** `isJsonColumn(Model.$getColumn(propertyName))` on a booted model, where `propertyName` is the model property name, not the database column name. Call `Model.boot()` first when accessing metadata before Lucid has booted the model.
 **Documentation:** [API](../README.md#api), [Limits](../README.md#limits).
 **Source:** [JSON column](../src/json_column.ts).
 **Coverage:** [isJsonColumn tests](../tests/json_column.spec.ts).
@@ -26,7 +26,7 @@ flowchart TD
     A["Host code prepares a row to write outside the model"] --> B["Look up each column on the model"]
     B --> C{"Matching JSON column marker?"}
     C -->|Yes| D["Host chooses how to validate and encode the value"]
-    C -->|No| E["Write the value as the column expects"]
+    C -->|No| E["Host handles the non-match; metadata does not determine the write"]
 ```
 
 ## Code flow
@@ -35,7 +35,7 @@ Scope: package declaration check; the write itself is host-owned.
 
 ```mermaid
 flowchart TD
-    A["Host calls Model.$getColumn(propertyName)"] --> A1["isJsonColumn(options)"]
+    A["Host boots model if needed and calls Model.$getColumn(propertyName)"] --> A1["isJsonColumn(options)"]
     A1 --> B{"options?.meta?.checkedColumns matches package marker?"}
     B -->|Yes| C["return true"]
     B -->|No| D["return false"]
