@@ -103,6 +103,14 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  * A written value is validated before and after encoding. Under unchanged host validation rules,
  * the encoded value passes read-side validation. The `consume` hook still validates every read.
  *
+ * The hooks run on model saves and hydration only. Query predicates such as `where` and `findBy`
+ * compare with the stored text: bind `JSON.stringify(value)` for a scalar or an array of scalars.
+ * Text equality is unreliable for objects, because key order changes the text. Keep a checked JSON
+ * column out of the search payload of `firstOrCreate`, `firstOrNew`, `updateOrCreate` and their
+ * `*Many` variants: Lucid reuses that payload for the insert, where an encoded value fails `prepare`
+ * or a string-accepting predicate encodes it twice. Search by an ordinary column and put the JSON
+ * value in the save payload.
+ *
  * @throws errors.E_INVALID_JSON_COLUMN_VALUE when a write or its encoding fails `acceptsValue`.
  * @throws errors.E_INVALID_PERSISTED_JSON when a stored value is malformed or fails `acceptsValue`.
  * @throws errors.E_UNDEFINED_JSON_COLUMN_VALUE when an accepted write has no JSON encoding.
@@ -118,6 +126,20 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  *   @column(jsonColumn('reading_items', 'labels', isArrayOf(isOneOf(['fiction', 'history']))))
  *   declare labels: ('fiction' | 'history')[] | null
  * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { isOneOf, jsonColumn } from '@kevinjohn/adonisjs-lucid-checked-columns'
+ * import { BaseModel, column } from '@adonisjs/lucid/orm'
+ *
+ * class ReadingItem extends BaseModel {
+ *   @column(jsonColumn('reading_items', 'state', isOneOf(['queued', 'finished'] as const)))
+ *   declare state: 'queued' | 'finished' | null
+ * }
+ *
+ * // The column stores '"queued"', so compare with the encoded text.
+ * await ReadingItem.query().where('state', JSON.stringify('queued'))
  * ```
  */
 export function jsonColumn<T>(

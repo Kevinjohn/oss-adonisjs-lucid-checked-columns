@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Document that model query predicates and find-or-create search payloads must use a JSON
+  column's stored text.
+
 ## 0.7.0 - 2026-12-02
 
 - Refresh the user-story catalogue against the current implementation.
