@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import type { LucidRow } from '@adonisjs/lucid/types/model'
 import { errors, isArrayOf, isBoolean, isJsonColumn, isOneOf, jsonColumn } from '../index.ts'
+import { CheckedJsonColumn } from '../src/json_column.ts'
 
 test.group('jsonColumn', () => {
   test('encodes a valid value on write and decodes it on read', ({ assert }) => {
@@ -297,6 +298,35 @@ test.group('jsonColumn on a Lucid model', () => {
     await fetched.save()
     assert.equal(updates, 0)
     assert.deepEqual(rows.get(1), { id: 1, payload: '{"isDirty":true,"name":"before"}' })
+  })
+})
+
+test.group('CheckedJsonColumn', () => {
+  test('jsonColumn returns an instance', ({ assert }) => {
+    assert.instanceOf(jsonColumn('heroes', 'active', isBoolean), CheckedJsonColumn)
+  })
+
+  test('a spread keeps the marker and both hooks', ({ assert }) => {
+    const options = { ...jsonColumn('heroes', 'active', isBoolean) }
+    assert.isTrue(isJsonColumn(options))
+    assert.equal(options.prepare(true), 'true')
+    assert.isFalse(options.consume('false'))
+  })
+
+  test('detached hooks keep their column', ({ assert }) => {
+    const { prepare, consume } = jsonColumn('heroes', 'active', isBoolean)
+    assert.equal(prepare(true), 'true')
+    assert.isTrue(consume('true'))
+    assert.throws(
+      () => prepare('yes' as never),
+      errors.E_INVALID_JSON_COLUMN_VALUE,
+      'Invalid persisted JSON in heroes.active'
+    )
+    assert.throws(
+      () => consume('"yes"'),
+      errors.E_INVALID_PERSISTED_JSON,
+      'Invalid persisted JSON in heroes.active'
+    )
   })
 })
 

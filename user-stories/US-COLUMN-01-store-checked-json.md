@@ -26,7 +26,7 @@ As an application developer, I want a model property stored as JSON and checked 
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
 - The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
 - The helper refuses an invalid value rather than repairing it; beyond JSON encoding on save and parsing on read, it changes nothing. Query-builder writes bypass it.
-- Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L261).
+- Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L262).
 
 ## User flow
 
@@ -53,7 +53,7 @@ Scope: the column options Lucid calls on model save (`prepare`) and hydration (`
 
 ```mermaid
 flowchart TD
-    A["jsonColumn(table, column, acceptsValue)"] --> B["{ meta, prepare, consume }"]
+    A["jsonColumn(table, column, acceptsValue)"] --> B["CheckedJsonColumn { meta, prepare, consume }"]
     B --> P["prepare(value)"]
     P --> P1{"null?"}
     P1 -->|Yes| P2["return null"]

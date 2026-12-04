@@ -125,39 +125,61 @@ export function jsonColumn<T>(
   column: string,
   acceptsValue: JsonTypePredicate<T>
 ): JsonColumnOptions<T, JsonColumnInput<T>> {
-  return {
-    meta: JSON_COLUMN,
-    prepare(value) {
-      if (value === null) return null
-      if (!acceptsValue(value)) throw new E_INVALID_JSON_COLUMN_VALUE(table, column)
-      // The lib types promise a string, but functions and undefined serialise to undefined, and an
-      // annotated declaration would narrow straight back to string on assignment.
-      let encoded: string | undefined
-      try {
-        encoded = JSON.stringify(value) as string | undefined
-      } catch (cause) {
-        throw new E_JSON_COLUMN_ENCODING(table, column, { cause })
-      }
-      if (encoded === undefined) {
-        throw new E_UNDEFINED_JSON_COLUMN_VALUE(table, column)
-      }
-      // Encoding can change the shape (holes and NaN become null, toJSON replaces the value): refuse
-      // an encoding the read side would reject instead of storing it.
-      if (!acceptsValue(JSON.parse(encoded))) throw new E_INVALID_JSON_COLUMN_VALUE(table, column)
-      return encoded
-    },
-    consume(value) {
-      if (value === null) return null
-      let parsed: unknown = value
-      try {
-        if (typeof value === 'string') parsed = JSON.parse(value)
-      } catch {
-        // No cause: the parser's message can quote the stored text, which may hold private data.
-        throw new E_INVALID_PERSISTED_JSON(table, column)
-      }
-      if (!acceptsValue(parsed)) throw new E_INVALID_PERSISTED_JSON(table, column)
-      return parsed
-    },
+  return new CheckedJsonColumn(table, column, acceptsValue)
+}
+
+/**
+ * The column options `jsonColumn` returns. `meta`, `prepare` and `consume` are own properties, so
+ * Lucid can copy the hooks and a spread into `@column` keeps them.
+ */
+export class CheckedJsonColumn<T> implements JsonColumnOptions<T, JsonColumnInput<T>> {
+  readonly #table: string
+  readonly #column: string
+  readonly #acceptsValue: JsonTypePredicate<T>
+  readonly meta = JSON_COLUMN
+
+  constructor(table: string, column: string, acceptsValue: JsonTypePredicate<T>) {
+    this.#table = table
+    this.#column = column
+    this.#acceptsValue = acceptsValue
+  }
+
+  prepare = (value: JsonColumnInput<T> | null): string | null => {
+    if (value === null) return null
+    // Called without a receiver, as the host wrote it.
+    const acceptsValue = this.#acceptsValue
+    if (!acceptsValue(value)) throw new E_INVALID_JSON_COLUMN_VALUE(this.#table, this.#column)
+    // The lib types promise a string, but functions and undefined serialise to undefined, and an
+    // annotated declaration would narrow straight back to string on assignment.
+    let encoded: string | undefined
+    try {
+      encoded = JSON.stringify(value) as string | undefined
+    } catch (cause) {
+      throw new E_JSON_COLUMN_ENCODING(this.#table, this.#column, { cause })
+    }
+    if (encoded === undefined) {
+      throw new E_UNDEFINED_JSON_COLUMN_VALUE(this.#table, this.#column)
+    }
+    // Encoding can change the shape (holes and NaN become null, toJSON replaces the value): refuse
+    // an encoding the read side would reject instead of storing it.
+    if (!acceptsValue(JSON.parse(encoded))) {
+      throw new E_INVALID_JSON_COLUMN_VALUE(this.#table, this.#column)
+    }
+    return encoded
+  }
+
+  consume = (value: unknown): T | null => {
+    if (value === null) return null
+    const acceptsValue = this.#acceptsValue
+    let parsed: unknown = value
+    try {
+      if (typeof value === 'string') parsed = JSON.parse(value)
+    } catch {
+      // No cause: the parser's message can quote the stored text, which may hold private data.
+      throw new E_INVALID_PERSISTED_JSON(this.#table, this.#column)
+    }
+    if (!acceptsValue(parsed)) throw new E_INVALID_PERSISTED_JSON(this.#table, this.#column)
+    return parsed
   }
 }
 

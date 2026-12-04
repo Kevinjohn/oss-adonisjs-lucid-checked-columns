@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `jsonColumn` returns a class instance; its hooks stay own properties, so spreading into `@column`
+  keeps working.
+
 ## 0.7.0 - 2026-12-02
 
 - Refresh the user-story catalogue against the current implementation.
