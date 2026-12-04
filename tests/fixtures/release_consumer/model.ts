@@ -61,6 +61,20 @@ class ReleaseRecord extends BaseModel {
   declare timestamp: string
 }
 
+// Queries compare with the stored JSON text; only model saves and hydration run the hooks.
+class QueuedRecord extends BaseModel {
+  static table = 'queued_records'
+
+  @column({ isPrimary: true })
+  declare id: number
+
+  @column()
+  declare slug: string
+
+  @column(jsonColumn('queued_records', 'state', isOneOf(['queued', 'finished'] as const)))
+  declare state: 'queued' | 'finished' | null
+}
+
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 // The root and /types entries must expose the same five type identities.
@@ -86,6 +100,11 @@ try {
     table.text('labels')
     table.text('date').notNullable()
     table.text('timestamp').notNullable()
+  })
+  await db.connection().schema.createTable(QueuedRecord.table, (table) => {
+    table.increments('id')
+    table.text('slug').notNullable()
+    table.text('state')
   })
 
   const date = '2026-11-19'
@@ -141,6 +160,31 @@ try {
       return true
     })
   }
+
+  const queued = await QueuedRecord.create({ slug: 'first', state: 'queued' })
+  assert.deepEqual(await QueuedRecord.query().where('state', 'queued'), [])
+  const matched = await QueuedRecord.query().where('state', JSON.stringify('queued'))
+  assert.deepEqual(
+    matched.map((record) => record.id),
+    [queued.id]
+  )
+  // Search by an ordinary column; the JSON value belongs in the save payload.
+  const created = await QueuedRecord.firstOrCreate({ slug: 'second' }, { state: 'queued' })
+  const found = await QueuedRecord.firstOrCreate({ slug: 'second' }, { state: 'finished' })
+  const [{ total }] = await db.from(QueuedRecord.table).where('slug', 'second').count('* as total')
+  assert.equal(Number(total), 1)
+  assert.equal(found.id, created.id)
+  assert.equal(found.state, 'queued')
+  // `*Many` uniqueKeys look rows up with the decoded value, so they miss and insert a duplicate.
+  const [duplicate] = await QueuedRecord.fetchOrCreateMany('state', [
+    { slug: 'third', state: 'queued' },
+  ])
+  assert.notEqual(duplicate.id, queued.id)
+  // A model query builder update skips `prepare` and stores the bare value.
+  await QueuedRecord.query().where('id', queued.id).update({ state: 'finished' })
+  const raw = await db.from(QueuedRecord.table).where('id', queued.id).first()
+  assert.equal(raw.state, 'finished')
+
   console.log('Packed checked columns passed the Lucid SQLite round trip.')
 } finally {
   await db.manager.closeAll()
