@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import type { LucidRow } from '@adonisjs/lucid/types/model'
 import { errors, isIsoDate, isIsoTimestamp, isoDateColumn, isoTimestampColumn } from '../index.ts'
+import { CheckedIsoColumn } from '../src/iso_column.ts'
 
 test.group('isoDateColumn', () => {
   test('keeps a canonical date unchanged in both directions', ({ assert }) => {
@@ -72,6 +73,50 @@ test.group('isoTimestampColumn', () => {
       )
     }
   })
+})
+
+test.group('CheckedIsoColumn', () => {
+  const factories = [
+    {
+      kind: 'date',
+      create: isoDateColumn,
+      valid: '2028-02-29',
+      wrongKind: '2028-02-29T10:00:00.000Z',
+    },
+    {
+      kind: 'timestamp',
+      create: isoTimestampColumn,
+      valid: '2028-02-29T10:00:00.000Z',
+      wrongKind: '2028-02-29',
+    },
+  ] as const
+
+  for (const { kind, create, valid, wrongKind } of factories) {
+    test(`the ${kind} factory returns an instance whose hooks are one function`, ({ assert }) => {
+      const options = create('missions', 'starts_on')
+      assert.instanceOf(options, CheckedIsoColumn)
+      assert.strictEqual(options.prepare, options.consume)
+    })
+
+    test(`detached ${kind} hooks keep their column and kind`, ({ assert }) => {
+      const { prepare, consume } = create('missions', 'starts_on')
+      assert.equal(prepare(valid), valid)
+      assert.equal(consume(valid), valid)
+      assert.isNull(prepare(null))
+      assert.isNull(consume(null))
+      for (const hook of [prepare, consume]) {
+        try {
+          hook(wrongKind)
+          assert.fail('the hook should throw')
+        } catch (error) {
+          if (!(error instanceof errors.E_INVALID_ISO_COLUMN_VALUE)) throw error
+          assert.equal(error.kind, kind)
+          assert.equal(error.table, 'missions')
+          assert.equal(error.column, 'starts_on')
+        }
+      }
+    })
+  }
 })
 
 test.group('ISO predicates', () => {

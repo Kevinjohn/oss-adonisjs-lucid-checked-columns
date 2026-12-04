@@ -4,6 +4,8 @@
 
 - `jsonColumn` returns a class instance; its hooks stay own properties, so spreading into `@column`
   keeps working.
+- `isoDateColumn` and `isoTimestampColumn` return a class instance; `prepare` is still `consume`,
+  and both stay own properties.
 
 ## 0.7.0 - 2026-12-02
 

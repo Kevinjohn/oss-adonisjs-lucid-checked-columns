@@ -42,25 +42,40 @@ export function isIsoTimestamp(value: unknown): value is IsoTimestamp {
   return new Date(milliseconds).toISOString() === value
 }
 
-interface IsoColumnInput {
-  table: string
-  column: string
-  kind: 'date' | 'timestamp'
-  acceptsValue: (value: unknown) => boolean
-}
+/**
+ * The column options the ISO helpers return. `prepare` is `consume`: both refuse anything but
+ * `null` or a value that passes the kind's check. The hooks are own properties, so Lucid can copy
+ * them and a spread into `@column` keeps them.
+ */
+export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
+  readonly #table: string
+  readonly #column: string
+  readonly #kind: 'date' | 'timestamp'
+  readonly #acceptsValue: (value: unknown) => boolean
 
-function createIsoColumnOptions<T extends string>({
-  table,
-  column,
-  kind,
-  acceptsValue,
-}: IsoColumnInput): IsoColumnOptions<T> {
-  const consume = (value: unknown) => {
+  constructor(
+    table: string,
+    column: string,
+    kind: 'date' | 'timestamp',
+    acceptsValue: (value: unknown) => boolean
+  ) {
+    this.#table = table
+    this.#column = column
+    this.#kind = kind
+    this.#acceptsValue = acceptsValue
+  }
+
+  consume = (value: unknown): T | null => {
     if (value === null) return null
-    if (!acceptsValue(value)) throw new E_INVALID_ISO_COLUMN_VALUE(table, column, kind)
+    // Called without a receiver, as the host wrote it.
+    const acceptsValue = this.#acceptsValue
+    if (!acceptsValue(value)) {
+      throw new E_INVALID_ISO_COLUMN_VALUE(this.#table, this.#column, this.#kind)
+    }
     return value as T
   }
-  return { prepare: consume, consume }
+
+  prepare = this.consume
 }
 
 /**
@@ -83,7 +98,7 @@ export function isoDateColumn<T extends string = string>(
   table: string,
   column: string
 ): IsoColumnOptions<T> {
-  return createIsoColumnOptions<T>({ table, column, kind: 'date', acceptsValue: isIsoDate })
+  return new CheckedIsoColumn<T>(table, column, 'date', isIsoDate)
 }
 
 /**
@@ -106,10 +121,5 @@ export function isoTimestampColumn<T extends string = string>(
   table: string,
   column: string
 ): IsoColumnOptions<T> {
-  return createIsoColumnOptions<T>({
-    table,
-    column,
-    kind: 'timestamp',
-    acceptsValue: isIsoTimestamp,
-  })
+  return new CheckedIsoColumn<T>(table, column, 'timestamp', isIsoTimestamp)
 }

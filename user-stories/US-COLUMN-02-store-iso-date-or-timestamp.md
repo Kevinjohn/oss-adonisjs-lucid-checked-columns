@@ -42,7 +42,7 @@ The standalone predicates return booleans. Lucid calls the two hooks on model sa
 ```mermaid
 flowchart TD
     S["Call isIsoDate or isIsoTimestamp directly"] --> R["Return whether the input is canonical"]
-    A["isoDateColumn or isoTimestampColumn(table, column)"] --> B["createIsoColumnOptions with table, column, kind and acceptsValue"]
+    A["isoDateColumn or isoTimestampColumn(table, column)"] --> B["new CheckedIsoColumn with table, column, kind and acceptsValue"]
     B --> C["prepare and consume are the same function"]
     C --> D{"value === null?"}
     D -->|Yes| E["return null"]
@@ -53,4 +53,4 @@ flowchart TD
 
 The date predicate checks the string type, four-digit date pattern, year/month/day ranges and leap-year-adjusted month length, in that order. The timestamp predicate checks the string type, a finite `Date.parse` result and exact equality with its ISO encoding.
 
-**Code references:** [isoDateColumn](../src/iso_column.ts#L82), [isoTimestampColumn](../src/iso_column.ts#L105), [shared hooks](../src/iso_column.ts#L52), [isIsoDate](../src/iso_column.ts#L15), [isIsoTimestamp](../src/iso_column.ts#L38).
+**Code references:** [isoDateColumn](../src/iso_column.ts#L97), [isoTimestampColumn](../src/iso_column.ts#L120), [CheckedIsoColumn](../src/iso_column.ts#L50), [isIsoDate](../src/iso_column.ts#L15), [isIsoTimestamp](../src/iso_column.ts#L38).
