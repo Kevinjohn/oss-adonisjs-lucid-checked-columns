@@ -1,3 +1,5 @@
+import type { LucidRow } from '@adonisjs/lucid/types/model'
+import { columnIdentity } from './column_identity.ts'
 import { E_INVALID_ISO_COLUMN_VALUE } from './errors.ts'
 import type { IsoColumnOptions, IsoDate, IsoTimestamp } from './types.ts'
 
@@ -42,30 +44,51 @@ export function isIsoTimestamp(value: unknown): value is IsoTimestamp {
   return new Date(milliseconds).toISOString() === value
 }
 
-interface IsoColumnInput {
-  table: string
-  column: string
-  kind: 'date' | 'timestamp'
-  acceptsValue: (value: unknown) => boolean
-}
+/**
+ * The column options the ISO helpers return. `prepare` is `consume`: both refuse anything but
+ * `null` or a value that passes the kind's check. The hooks are own properties, so Lucid can copy
+ * them and a spread into `@column` keeps them.
+ */
+export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
+  readonly #table: string
+  readonly #column: string
+  readonly #kind: 'date' | 'timestamp'
+  readonly #acceptsValue: (value: unknown) => boolean
 
-function createIsoColumnOptions<T extends string>({
-  table,
-  column,
-  kind,
-  acceptsValue,
-}: IsoColumnInput): IsoColumnOptions<T> {
-  const consume = (value: unknown) => {
+  constructor(
+    table: string,
+    column: string,
+    kind: 'date' | 'timestamp',
+    acceptsValue: (value: unknown) => boolean
+  ) {
+    this.#table = table
+    this.#column = column
+    this.#kind = kind
+    this.#acceptsValue = acceptsValue
+  }
+
+  consume = (value: unknown, attribute?: string, model?: LucidRow): T | null => {
     if (value === null) return null
-    if (!acceptsValue(value)) throw new E_INVALID_ISO_COLUMN_VALUE(table, column, kind)
+    // Called without a receiver, as the host wrote it.
+    const acceptsValue = this.#acceptsValue
+    if (!acceptsValue(value)) {
+      const [table, column] = columnIdentity(this.#table, this.#column, attribute, model)
+      throw new E_INVALID_ISO_COLUMN_VALUE(table, column, this.#kind)
+    }
     return value as T
   }
-  return { prepare: consume, consume }
+
+  prepare = this.consume
 }
 
 /**
  * Column options that keep a canonical `YYYY-MM-DD` string unchanged in both directions and refuse
  * anything else. `null` passes through. `T` lets a host name its own string type for the property.
+ * When Lucid calls a hook, exceptions name the model's table and the column's `columnName`; `table`
+ * and `column` name it when a hook is called directly. Exceptions name the column, not the row.
+ * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
+ * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
+ * every read by design; values are refused, not converted.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example
@@ -83,12 +106,17 @@ export function isoDateColumn<T extends string = string>(
   table: string,
   column: string
 ): IsoColumnOptions<T> {
-  return createIsoColumnOptions<T>({ table, column, kind: 'date', acceptsValue: isIsoDate })
+  return new CheckedIsoColumn<T>(table, column, 'date', isIsoDate)
 }
 
 /**
  * Column options that keep a canonical UTC instant with millisecond precision unchanged in both
- * directions and refuse anything else. `null` passes through.
+ * directions and refuse anything else. `null` passes through. When Lucid calls a hook, exceptions
+ * name the model's table and the column's `columnName`; `table` and `column` name it when a hook is
+ * called directly. Exceptions name the column, not the row.
+ * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
+ * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
+ * every read by design; values are refused, not converted.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example
@@ -106,10 +134,5 @@ export function isoTimestampColumn<T extends string = string>(
   table: string,
   column: string
 ): IsoColumnOptions<T> {
-  return createIsoColumnOptions<T>({
-    table,
-    column,
-    kind: 'timestamp',
-    acceptsValue: isIsoTimestamp,
-  })
+  return new CheckedIsoColumn<T>(table, column, 'timestamp', isIsoTimestamp)
 }

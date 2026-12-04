@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import type { LucidRow } from '@adonisjs/lucid/types/model'
 import { errors, isArrayOf, isBoolean, isJsonColumn, isOneOf, jsonColumn } from '../index.ts'
+import { CheckedJsonColumn } from '../src/json_column.ts'
 
 test.group('jsonColumn', () => {
   test('encodes a valid value on write and decodes it on read', ({ assert }) => {
@@ -258,6 +259,70 @@ test.group('jsonColumn on a Lucid model', () => {
       )
     }
   })
+  test('exceptions name the model table and column when Lucid calls the hooks', async ({
+    assert,
+  }) => {
+    const options = jsonColumn('stale_table', 'stale_column', isArrayOf(isOneOf(['Batman'])))
+    class Hero extends BaseModel {
+      static table = 'heroes'
+
+      @column({ isPrimary: true })
+      declare id: number
+
+      @column({ ...options, columnName: 'aliases_json' })
+      declare aliases: 'Batman'[]
+    }
+    Hero.boot()
+    Hero.useAdapter({ async insert() {} } as unknown as Parameters<typeof Hero.useAdapter>[0])
+
+    const hero = new Hero()
+    hero.aliases = ['Joker'] as never
+    const write = await hero.save().then(
+      () => assert.fail('save should throw'),
+      (error: unknown) => error
+    )
+    assert.instanceOf(write, errors.E_INVALID_JSON_COLUMN_VALUE)
+    assert.include(write as object, { table: 'heroes', column: 'aliases_json' })
+
+    try {
+      Hero.$createFromAdapterResult({ id: 2, aliases_json: '["Joker"]' })
+      assert.fail('hydration should throw')
+    } catch (error) {
+      if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+      assert.equal(error.table, 'heroes')
+      assert.equal(error.column, 'aliases_json')
+    }
+
+    // A direct call, or one naming no declared attribute, names the declared pair.
+    for (const attribute of [undefined, 'missing']) {
+      try {
+        options.consume('["Joker"]', attribute, new Hero())
+        assert.fail('consume should throw')
+      } catch (error) {
+        if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+        assert.equal(error.table, 'stale_table')
+        assert.equal(error.column, 'stale_column')
+      }
+    }
+
+    // A plain row, or a class without a table, cannot name the column: the declared pair stays.
+    class Tableless {
+      static $getColumn() {
+        return { columnName: 'aliases_json' }
+      }
+    }
+    for (const model of [{ aliases: '["Joker"]' }, Object.create(null), new Tableless()]) {
+      try {
+        options.consume('["Joker"]', 'aliases', model as never)
+        assert.fail('consume should throw')
+      } catch (error) {
+        if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+        assert.equal(error.table, 'stale_table')
+        assert.equal(error.column, 'stale_column')
+      }
+    }
+  })
+
   test('Lucid skips a changed object when its own isDirty is false', async ({ assert }) => {
     const rows = new Map<number, Record<string, unknown>>()
     class RecordModel extends BaseModel {
@@ -297,6 +362,35 @@ test.group('jsonColumn on a Lucid model', () => {
     await fetched.save()
     assert.equal(updates, 0)
     assert.deepEqual(rows.get(1), { id: 1, payload: '{"isDirty":true,"name":"before"}' })
+  })
+})
+
+test.group('CheckedJsonColumn', () => {
+  test('jsonColumn returns an instance', ({ assert }) => {
+    assert.instanceOf(jsonColumn('heroes', 'active', isBoolean), CheckedJsonColumn)
+  })
+
+  test('a spread keeps the marker and both hooks', ({ assert }) => {
+    const options = { ...jsonColumn('heroes', 'active', isBoolean) }
+    assert.isTrue(isJsonColumn(options))
+    assert.equal(options.prepare(true), 'true')
+    assert.isFalse(options.consume('false'))
+  })
+
+  test('detached hooks keep their column', ({ assert }) => {
+    const { prepare, consume } = jsonColumn('heroes', 'active', isBoolean)
+    assert.equal(prepare(true), 'true')
+    assert.isTrue(consume('true'))
+    assert.throws(
+      () => prepare('yes' as never),
+      errors.E_INVALID_JSON_COLUMN_VALUE,
+      'Invalid persisted JSON in heroes.active'
+    )
+    assert.throws(
+      () => consume('"yes"'),
+      errors.E_INVALID_PERSISTED_JSON,
+      'Invalid persisted JSON in heroes.active'
+    )
   })
 })
 

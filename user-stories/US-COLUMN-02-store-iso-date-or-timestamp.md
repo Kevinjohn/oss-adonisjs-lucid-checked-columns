@@ -13,16 +13,16 @@ As an application developer, I want a date or timestamp property kept as one can
 
 | Input    | Control        | Required/default/conditions                                                                                                                                                              |
 | -------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `table`  | Argument 1     | Required string. Table name exposed on exceptions and in their diagnostics.                                                                                                              |
-| `column` | Argument 2     | Required string. Column name exposed on exceptions and in their diagnostics.                                                                                                             |
+| `table`  | Argument 1     | Required string. Table name on exceptions from a direct hook call; Lucid calls name the model's table.                                                                                   |
+| `column` | Argument 2     | Required string. Column name on exceptions from a direct hook call; Lucid calls name the `columnName`.                                                                                   |
 | `T`      | Type parameter | Optional; defaults to `string`. A host string subtype for the property; it is a compile-time assertion and adds no runtime check for rules beyond the helper's canonical ISO validation. |
 
 - `isoDateColumn` accepts only a real calendar date written `YYYY-MM-DD`; years 0001 through 9999, month lengths and Gregorian leap years are checked without depending on the host time zone.
 - `isoTimestampColumn` accepts only a string `Date#toISOString()` produces: a UTC instant with three millisecond digits and a trailing `Z`.
 - Standalone type predicates narrow successful input to `IsoDate` or `IsoTimestamp`. A failed type predicate check leaves ordinary strings possible. Canonical timestamps can include year 0000 or a signed six-digit extended year if the instant round-trips exactly.
 - An accepted value is stored and returned unchanged. `null` passes through both ways.
-- Any other value, including a `Date`, a Luxon `DateTime`, an instant with an offset or a non-string value from the driver, throws `errors.E_INVALID_ISO_COLUMN_VALUE` with the table, column and format kind on save or on read. The hook does not return a value for the model write or hydration; the host handles the error.
-- Both hooks accept optional `attribute` and `model` arguments but ignore them; `prepare` returns `T | null` and `consume` accepts unknown driver input and returns `T | null`. The database write belongs to Lucid and the adapter; the host must enforce stronger business rules before writing and after reading.
+- Any other value, including a `Date`, a Luxon `DateTime`, an instant with an offset or a non-string value from the driver, throws `errors.E_INVALID_ISO_COLUMN_VALUE` with the table, column and format kind on save or on read. The hook does not return a value for the model write or hydration; the host handles the error. The column needs text storage: a native date or timestamp column whose driver returns a `Date` fails every read.
+- Both hooks accept optional `attribute` and `model` arguments. When Lucid passes them, the exception names the model's table and the column's `columnName`; a direct call names the `table` and `column` arguments; `prepare` returns `T | null` and `consume` accepts unknown driver input and returns `T | null`. The database write belongs to Lucid and the adapter; the host must enforce stronger business rules before writing and after reading.
 - The helpers refuse an invalid value rather than repairing or converting it. Query-builder writes bypass them.
 
 ## User flow
@@ -42,7 +42,7 @@ The standalone predicates return booleans. Lucid calls the two hooks on model sa
 ```mermaid
 flowchart TD
     S["Call isIsoDate or isIsoTimestamp directly"] --> R["Return whether the input is canonical"]
-    A["isoDateColumn or isoTimestampColumn(table, column)"] --> B["createIsoColumnOptions with table, column, kind and acceptsValue"]
+    A["isoDateColumn or isoTimestampColumn(table, column)"] --> B["new CheckedIsoColumn with table, column, kind and acceptsValue"]
     B --> C["prepare and consume are the same function"]
     C --> D{"value === null?"}
     D -->|Yes| E["return null"]
@@ -53,4 +53,4 @@ flowchart TD
 
 The date predicate checks the string type, four-digit date pattern, year/month/day ranges and leap-year-adjusted month length, in that order. The timestamp predicate checks the string type, a finite `Date.parse` result and exact equality with its ISO encoding.
 
-**Code references:** [isoDateColumn](../src/iso_column.ts#L82), [isoTimestampColumn](../src/iso_column.ts#L105), [shared hooks](../src/iso_column.ts#L52), [isIsoDate](../src/iso_column.ts#L15), [isIsoTimestamp](../src/iso_column.ts#L38).
+**Code references:** [isoDateColumn](../src/iso_column.ts#L105), [isoTimestampColumn](../src/iso_column.ts#L133), [CheckedIsoColumn](../src/iso_column.ts#L52), [isIsoDate](../src/iso_column.ts#L17), [isIsoTimestamp](../src/iso_column.ts#L40).

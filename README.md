@@ -64,10 +64,10 @@ export default class Hero extends BaseModel {
   @column(jsonColumn('heroes', 'teams', isArrayOf(isOneOf(['Justice League', 'Titans'] as const))))
   declare teams: ('Justice League' | 'Titans')[]
 
-  @column(isoDateColumn('heroes', 'first_appeared_on'))
+  @column(isoDateColumn('heroes', 'first_appeared_on')) // text column
   declare firstAppearedOn: string | null
 
-  @column(isoTimestampColumn('heroes', 'created_at'))
+  @column(isoTimestampColumn('heroes', 'created_at')) // text column
   declare createdAt: string
 }
 ```
@@ -105,6 +105,14 @@ sending diagnostics to logs or error monitoring.
 
 - **Text columns for JSON.** `jsonColumn` stores JSON text and parses strings on read; decoded
   scalar strings from native JSON columns are not supported.
+- **Text columns for ISO values.** `isoDateColumn` and `isoTimestampColumn` need the adapter to
+  return `null` or the identical canonical string, so store them in a text column
+  (`table.text(...)`). A native date or timestamp column whose driver returns a `Date` fails every
+  read; values are refused, not converted.
+- **Widening a JSON predicate.** One stored value the predicate rejects fails every query that
+  hydrates its row, preloads included. Deploy the wider reader everywhere before writing new
+  values. Once they are stored, the oldest safe rollback target is the wider reader; rolling back
+  further first needs those rows migrated or checked against the old predicate.
 - **Application-defined size limits.** The hooks parse and serialise JSON synchronously and impose
   no size limits. Bound untrusted input before a model write reaches `prepare`, for example with
   request body limits and field length or collection size validation. Enforce a stored JSON byte

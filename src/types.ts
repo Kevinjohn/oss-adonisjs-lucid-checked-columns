@@ -9,7 +9,10 @@ export type JsonColumnOptions<T, Input = T> = Pick<ColumnOptions, 'meta'> & {
 /** A TypeScript type predicate narrowing unknown values to the type one JSON column may hold. */
 export type JsonTypePredicate<T> = (value: unknown) => value is T
 
-/** Column options returned by the ISO helpers; pass them to Lucid's `@column` decorator. */
+/**
+ * Column options returned by the ISO helpers; pass them to Lucid's `@column` decorator. The adapter
+ * must return `null` or the identical canonical string, so store the value in a text column.
+ */
 export type IsoColumnOptions<T extends string> = {
   prepare(value: T | null, attribute?: string, model?: LucidRow): T | null
   consume(value: unknown, attribute?: string, model?: LucidRow): T | null
