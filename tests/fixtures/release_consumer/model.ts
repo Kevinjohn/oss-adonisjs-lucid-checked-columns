@@ -175,6 +175,15 @@ try {
   assert.equal(Number(total), 1)
   assert.equal(found.id, created.id)
   assert.equal(found.state, 'queued')
+  // `*Many` uniqueKeys look rows up with the decoded value, so they miss and insert a duplicate.
+  const [duplicate] = await QueuedRecord.fetchOrCreateMany('state', [
+    { slug: 'third', state: 'queued' },
+  ])
+  assert.notEqual(duplicate.id, queued.id)
+  // A model query builder update skips `prepare` and stores the bare value.
+  await QueuedRecord.query().where('id', queued.id).update({ state: 'finished' })
+  const raw = await db.from(QueuedRecord.table).where('id', queued.id).first()
+  assert.equal(raw.state, 'finished')
 
   console.log('Packed checked columns passed the Lucid SQLite round trip.')
 } finally {

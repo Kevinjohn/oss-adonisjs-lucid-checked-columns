@@ -111,12 +111,14 @@ sending diagnostics to logs or error monitoring.
   limit at the database or ingestion boundary so reads stay bounded before `consume` parses the text.
   A type predicate runs after parsing on reads and cannot enforce a pre-parse limit.
 - **Model saves and hydration only.** Lucid runs `prepare`/`consume` when a model is saved or
-  hydrated; raw query builder writes bypass them. Query predicates such as `where` and `findBy`
-  compare with the stored text, so bind `JSON.stringify(value)` for a scalar or an array of scalars;
-  key order makes text equality unreliable for objects. Keep a checked JSON column out of the search
-  payload of `firstOrCreate`, `firstOrNew`, `updateOrCreate` and their `*Many` variants: Lucid
-  reuses that payload for the insert. Search by an ordinary column and put the JSON value in the
-  save payload.
+  hydrated; query builder writes, including `Model.query().update()`, bypass them. Query predicates
+  such as `where` and `findBy` compare with the stored text, so bind `JSON.stringify(value)` for a
+  scalar or an array of scalars; key order makes text equality unreliable for objects. Keep a
+  checked JSON column out of the search payload of `firstOrCreate`, `firstOrNew` and
+  `updateOrCreate`: Lucid reuses that payload for the insert. Search by an ordinary column and put
+  the JSON value in the save payload. Keep it out of the `uniqueKeys` of `fetchOrCreateMany`,
+  `fetchOrNewUpMany` and `updateOrCreateMany` too: they look rows up with the decoded value and
+  insert duplicates.
 - **No `isDirty: false` key on top-level JSON objects.** Lucid's dirty tracking can miss updates to
   a top-level object carrying its own `isDirty: false` property.
 

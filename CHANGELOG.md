@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Document that model query predicates and find-or-create search payloads must use a JSON
-  column's stored text.
+- Document that model query predicates must use a JSON column's stored text, and that find-or-create
+  search payloads and `*Many` `uniqueKeys` must leave a checked JSON column out.
 
 ## 0.7.0 - 2026-12-02
 
