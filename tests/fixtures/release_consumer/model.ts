@@ -141,7 +141,7 @@ try {
       assert(error instanceof errors.E_INVALID_ISO_COLUMN_VALUE)
       assert.equal(error.code, 'E_INVALID_ISO_COLUMN_VALUE')
       assert.equal(error.kind, 'date')
-      assert.equal(error.message, 'Invalid persisted date in release_records.date')
+      assert.equal(error.message, 'Invalid date value for release_records.date')
       return true
     }
   )

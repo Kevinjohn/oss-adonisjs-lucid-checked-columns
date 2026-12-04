@@ -35,7 +35,7 @@ test.group('isoDateColumn', () => {
       assert.throws(
         () => options.prepare(value as never),
         errors.E_INVALID_ISO_COLUMN_VALUE,
-        'Invalid persisted date in missions.starts_on'
+        'Invalid date value for missions.starts_on'
       )
     }
   })
@@ -77,7 +77,7 @@ test.group('isoTimestampColumn', () => {
       assert.throws(
         () => options.prepare(value as never),
         errors.E_INVALID_ISO_COLUMN_VALUE,
-        'Invalid persisted timestamp in missions.created_at'
+        'Invalid timestamp value for missions.created_at'
       )
     }
   })
@@ -100,10 +100,8 @@ test.group('CheckedIsoColumn', () => {
   ] as const
 
   for (const { kind, create, valid, wrongKind } of factories) {
-    test(`the ${kind} factory returns an instance whose hooks are one function`, ({ assert }) => {
-      const options = create('missions', 'starts_on')
-      assert.instanceOf(options, CheckedIsoColumn)
-      assert.strictEqual(options.prepare, options.consume)
+    test(`the ${kind} factory returns an instance`, ({ assert }) => {
+      assert.instanceOf(create('missions', 'starts_on'), CheckedIsoColumn)
     })
 
     test(`detached ${kind} hooks keep their column and kind`, ({ assert }) => {
@@ -112,13 +110,17 @@ test.group('CheckedIsoColumn', () => {
       assert.equal(consume(valid), valid)
       assert.isNull(prepare(null))
       assert.isNull(consume(null))
-      for (const hook of [prepare, consume]) {
+      for (const [hook, direction] of [
+        [prepare, 'write'],
+        [consume, 'read'],
+      ] as const) {
         try {
           hook(wrongKind)
           assert.fail('the hook should throw')
         } catch (error) {
           if (!(error instanceof errors.E_INVALID_ISO_COLUMN_VALUE)) throw error
           assert.equal(error.kind, kind)
+          assert.equal(error.direction, direction)
           assert.equal(error.table, 'missions')
           assert.equal(error.column, 'starts_on')
         }
@@ -154,15 +156,35 @@ test.group('ISO columns on a Lucid model', () => {
       (error: unknown) => error
     )
     assert.instanceOf(write, errors.E_INVALID_ISO_COLUMN_VALUE)
-    assert.include(write as object, { table: 'missions', column: 'starts_on', kind: 'date' })
+    assert.include(write as object, {
+      table: 'missions',
+      column: 'starts_on',
+      kind: 'date',
+      direction: 'write',
+    })
 
     try {
       Mission.$createFromAdapterResult({ id: 2, starts_on: '2026-01-01', ends_at: 'soon' })
       assert.fail('hydration should throw')
     } catch (error) {
       if (!(error instanceof errors.E_INVALID_ISO_COLUMN_VALUE)) throw error
-      assert.include(error, { table: 'missions', column: 'ends_at', kind: 'timestamp' })
+      assert.include(error, {
+        table: 'missions',
+        column: 'ends_at',
+        kind: 'timestamp',
+        direction: 'read',
+      })
     }
+  })
+})
+
+test.group('InvalidIsoColumnValueException', () => {
+  test('names the direction in the message and defaults to read', ({ assert }) => {
+    const read = new errors.E_INVALID_ISO_COLUMN_VALUE('missions', 'starts_on', 'date')
+    assert.equal(read.direction, 'read')
+    assert.equal(read.message, 'Invalid persisted date in missions.starts_on')
+    const write = new errors.E_INVALID_ISO_COLUMN_VALUE('missions', 'ends_at', 'timestamp', 'write')
+    assert.equal(write.message, 'Invalid timestamp value for missions.ends_at')
   })
 })
 
