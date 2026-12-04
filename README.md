@@ -92,7 +92,8 @@ Exceptions exported on `errors`: `E_INVALID_PERSISTED_JSON`, `E_INVALID_JSON_COL
 `E_UNDEFINED_JSON_COLUMN_VALUE`, `E_JSON_COLUMN_ENCODING`, `E_INVALID_ISO_COLUMN_VALUE`. Types are
 also exported from `@kevinjohn/adonisjs-lucid-checked-columns/types`.
 
-Exception messages identify the table and column. When `JSON.stringify` throws, `E_JSON_COLUMN_ENCODING`
+Exception messages identify the table and column and say whether a write or a stored value was
+refused; `E_INVALID_ISO_COLUMN_VALUE` also carries `direction` (`'write'` or `'read'`). When `JSON.stringify` throws, `E_JSON_COLUMN_ENCODING`
 keeps the original exception as its `cause`. That cause can contain sensitive data, for example when
 application-defined `toJSON` code throws. On reads, `E_INVALID_PERSISTED_JSON` omits the parser error
 because it can quote stored data.

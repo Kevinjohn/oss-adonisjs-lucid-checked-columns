@@ -22,7 +22,7 @@ export class InvalidJsonColumnValueException extends Exception {
     readonly table: string,
     readonly column: string
   ) {
-    super(`Invalid persisted JSON in ${table}.${column}`)
+    super(`Invalid JSON value for ${table}.${column}`)
   }
 }
 
@@ -53,7 +53,10 @@ export class JsonColumnEncodingException extends Exception {
   }
 }
 
-/** A value fails the ISO column's required date or timestamp format. */
+/**
+ * A value fails the ISO column's required date or timestamp format. `direction` says whether a
+ * write (`prepare`) or a stored value (`consume`) was refused.
+ */
 export class InvalidIsoColumnValueException extends Exception {
   static code = 'E_INVALID_ISO_COLUMN_VALUE'
   static status = 500
@@ -61,9 +64,14 @@ export class InvalidIsoColumnValueException extends Exception {
   constructor(
     readonly table: string,
     readonly column: string,
-    readonly kind: 'date' | 'timestamp'
+    readonly kind: 'date' | 'timestamp',
+    readonly direction: 'write' | 'read' = 'read'
   ) {
-    super(`Invalid persisted ${kind} in ${table}.${column}`)
+    super(
+      direction === 'write'
+        ? `Invalid ${kind} value for ${table}.${column}`
+        : `Invalid persisted ${kind} in ${table}.${column}`
+    )
   }
 }
 

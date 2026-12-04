@@ -26,14 +26,14 @@ test.group('jsonColumn', () => {
     assert.throws(
       () => options.prepare('yes' as never),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.active'
+      'Invalid JSON value for heroes.active'
     )
 
     const flags = jsonColumn('heroes', 'flags', isArrayOf(isBoolean))
     assert.throws(
       () => flags.prepare(Array(1)),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.flags'
+      'Invalid JSON value for heroes.flags'
     )
   })
 
@@ -134,7 +134,7 @@ test.group('jsonColumn', () => {
     assert.throws(
       () => limits.prepare([Number.NaN, Infinity] as never),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.limits'
+      'Invalid JSON value for heroes.limits'
     )
 
     const isAlias = (value: unknown): value is { alias: string } =>
@@ -146,7 +146,7 @@ test.group('jsonColumn', () => {
     assert.throws(
       () => alias.prepare(disguised),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.alias'
+      'Invalid JSON value for heroes.alias'
     )
   })
 
@@ -247,7 +247,7 @@ test.group('jsonColumn on a Lucid model', () => {
     await assert.rejects(
       () => hero.save(),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.aliases'
+      'Invalid JSON value for heroes.aliases'
     )
     assert.equal(rows.size, 0)
 
@@ -384,7 +384,7 @@ test.group('CheckedJsonColumn', () => {
     assert.throws(
       () => prepare('yes' as never),
       errors.E_INVALID_JSON_COLUMN_VALUE,
-      'Invalid persisted JSON in heroes.active'
+      'Invalid JSON value for heroes.active'
     )
     assert.throws(
       () => consume('"yes"'),

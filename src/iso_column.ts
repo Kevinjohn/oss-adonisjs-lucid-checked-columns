@@ -45,9 +45,10 @@ export function isIsoTimestamp(value: unknown): value is IsoTimestamp {
 }
 
 /**
- * The column options the ISO helpers return. `prepare` is `consume`: both refuse anything but
- * `null` or a value that passes the kind's check. The hooks are own properties, so Lucid can copy
- * them and a spread into `@column` keeps them.
+ * The column options the ISO helpers return. `prepare` and `consume` both refuse anything but
+ * `null` or a value that passes the kind's check; the exception's `direction` names the hook that
+ * refused it. The hooks are own properties, so Lucid can copy them and a spread into `@column`
+ * keeps them.
  */
 export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
   readonly #table: string
@@ -67,18 +68,27 @@ export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
     this.#acceptsValue = acceptsValue
   }
 
-  consume = (value: unknown, attribute?: string, model?: LucidRow): T | null => {
+  #check(
+    value: unknown,
+    direction: 'write' | 'read',
+    attribute: string | undefined,
+    model: LucidRow | undefined
+  ): T | null {
     if (value === null) return null
     // Called without a receiver, as the host wrote it.
     const acceptsValue = this.#acceptsValue
     if (!acceptsValue(value)) {
       const [table, column] = columnIdentity(this.#table, this.#column, attribute, model)
-      throw new E_INVALID_ISO_COLUMN_VALUE(table, column, this.#kind)
+      throw new E_INVALID_ISO_COLUMN_VALUE(table, column, this.#kind, direction)
     }
     return value as T
   }
 
-  prepare = this.consume
+  prepare = (value: unknown, attribute?: string, model?: LucidRow): T | null =>
+    this.#check(value, 'write', attribute, model)
+
+  consume = (value: unknown, attribute?: string, model?: LucidRow): T | null =>
+    this.#check(value, 'read', attribute, model)
 }
 
 /**
@@ -89,7 +99,8 @@ export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
  * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
  * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
  * every read by design; values are refused, not converted.
- * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
+ * @throws errors.E_INVALID_ISO_COLUMN_VALUE when a written or stored value is outside the canonical
+ *   format; `direction` is `'write'` or `'read'`.
  *
  * @example
  * ```ts
@@ -117,7 +128,8 @@ export function isoDateColumn<T extends string = string>(
  * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
  * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
  * every read by design; values are refused, not converted.
- * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
+ * @throws errors.E_INVALID_ISO_COLUMN_VALUE when a written or stored value is outside the canonical
+ *   format; `direction` is `'write'` or `'read'`.
  *
  * @example
  * ```ts

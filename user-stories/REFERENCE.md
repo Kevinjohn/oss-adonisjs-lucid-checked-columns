@@ -16,7 +16,7 @@
 
 ## Availability
 
-`Current` means implemented and available under each story's Access and Entry conditions; it does not mean runtime-verified. JSON and ISO predicates can be called directly without declaring a model column. Since v0.4.0, the `errors` namespace exports exception classes and `E_...` aliases, with stable codes, status 500, `table` and `column` fields, and diagnostic messages. ISO exceptions also carry `kind`. JSON encoding exceptions retain a cause that may contain sensitive details. Malformed persisted JSON omits the parser cause. An exception from a supplied JSON predicate propagates unchanged. The host should return generic public errors and redact internal diagnostics before logging or monitoring, as described in [Errors](../README.md#errors).
+`Current` means implemented and available under each story's Access and Entry conditions; it does not mean runtime-verified. JSON and ISO predicates can be called directly without declaring a model column. Since v0.4.0, the `errors` namespace exports exception classes and `E_...` aliases, with stable codes, status 500, `table` and `column` fields, and diagnostic messages. ISO exceptions also carry `kind` and `direction`. JSON encoding exceptions retain a cause that may contain sensitive details. Malformed persisted JSON omits the parser cause. An exception from a supplied JSON predicate propagates unchanged. The host should return generic public errors and redact internal diagnostics before logging or monitoring, as described in [Errors](../README.md#errors).
 
 ## Availability definitions
 
