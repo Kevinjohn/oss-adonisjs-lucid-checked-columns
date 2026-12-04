@@ -8,6 +8,7 @@
   and both stay own properties.
 - Column exceptions name the model's table and column when Lucid calls the hook; the `table`/`column`
   arguments are the fallback for direct calls.
+- Document that ISO columns need text storage and how to widen a JSON column predicate safely.
 
 ## 0.7.0 - 2026-12-02
 

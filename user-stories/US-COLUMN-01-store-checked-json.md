@@ -81,4 +81,4 @@ flowchart TD
     C3 -->|True| C5["return parsed"]
 ```
 
-**Code references:** [jsonColumn](../src/json_column.ts#L127), [type predicates](../src/json_column.ts#L54), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).
+**Code references:** [jsonColumn](../src/json_column.ts#L132), [type predicates](../src/json_column.ts#L54), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).

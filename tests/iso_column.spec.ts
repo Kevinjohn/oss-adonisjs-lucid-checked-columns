@@ -19,7 +19,14 @@ test.group('isoDateColumn', () => {
 
   test('refuses anything else in both directions', ({ assert }) => {
     const options = isoDateColumn('missions', 'starts_on')
-    for (const value of ['2027-02-29', '2026-13-01', '2026-1-01', '2026-01-01T00:00:00.000Z', 7]) {
+    for (const value of [
+      '2027-02-29',
+      '2026-13-01',
+      '2026-1-01',
+      '2026-01-01T00:00:00.000Z',
+      7,
+      new Date(),
+    ]) {
       assert.throws(
         () => options.consume(value),
         errors.E_INVALID_ISO_COLUMN_VALUE,
@@ -60,6 +67,7 @@ test.group('isoTimestampColumn', () => {
       '2026-07-18',
       'soon',
       1_784_368_800_000,
+      new Date(),
     ]) {
       assert.throws(
         () => options.consume(value),

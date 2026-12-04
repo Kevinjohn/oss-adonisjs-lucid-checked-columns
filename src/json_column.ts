@@ -107,6 +107,11 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  * A written value is validated before and after encoding. Under unchanged host validation rules,
  * the encoded value passes read-side validation. The `consume` hook still validates every read.
  *
+ * One stored value `acceptsValue` rejects fails every query that hydrates its row, preloads
+ * included. To widen a predicate, deploy the wider reader everywhere before writing the new values.
+ * Once such values are stored, the oldest safe rollback target is the wider reader; rolling back
+ * further first needs those rows migrated or checked against the old predicate.
+ *
  * @throws errors.E_INVALID_JSON_COLUMN_VALUE when a write or its encoding fails `acceptsValue`.
  * @throws errors.E_INVALID_PERSISTED_JSON when a stored value is malformed or fails `acceptsValue`.
  * @throws errors.E_UNDEFINED_JSON_COLUMN_VALUE when an accepted write has no JSON encoding.

@@ -86,6 +86,9 @@ export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
  * anything else. `null` passes through. `T` lets a host name its own string type for the property.
  * When Lucid calls a hook, exceptions name the model's table and the column's `columnName`; `table`
  * and `column` name it when a hook is called directly. Exceptions name the column, not the row.
+ * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
+ * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
+ * every read by design; values are refused, not converted.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example
@@ -111,6 +114,9 @@ export function isoDateColumn<T extends string = string>(
  * directions and refuse anything else. `null` passes through. When Lucid calls a hook, exceptions
  * name the model's table and the column's `columnName`; `table` and `column` name it when a hook is
  * called directly. Exceptions name the column, not the row.
+ * Store the value in a text column (`table.text(...)`): the adapter must return `null` or the
+ * identical canonical string. A native date or timestamp column whose driver returns a `Date` fails
+ * every read by design; values are refused, not converted.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example

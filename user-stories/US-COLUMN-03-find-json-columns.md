@@ -41,4 +41,4 @@ flowchart TD
     B -->|No| D["return false"]
 ```
 
-**Code references:** [isJsonColumn](../src/json_column.ts#L217), [JSON_COLUMN marker](../src/json_column.ts#L12).
+**Code references:** [isJsonColumn](../src/json_column.ts#L222), [JSON_COLUMN marker](../src/json_column.ts#L12).
