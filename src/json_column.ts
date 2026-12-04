@@ -107,6 +107,16 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  * A written value is validated before and after encoding. Under unchanged host validation rules,
  * the encoded value passes read-side validation. The `consume` hook still validates every read.
  *
+ * The hooks run on model saves and hydration only; query builder writes such as
+ * `Model.query().update()` bypass them. Query predicates such as `where` and `findBy` compare with
+ * the stored text: bind `JSON.stringify(value)` for a scalar or an array of scalars. Text equality
+ * is unreliable for objects, because key order changes the text. Keep a checked JSON column out of
+ * the search payload of `firstOrCreate`, `firstOrNew` and `updateOrCreate`: Lucid reuses that
+ * payload for the insert, where an encoded value fails `prepare` or a string-accepting predicate
+ * encodes it twice. Search by an ordinary column and put the JSON value in the save payload. Keep
+ * it out of the `uniqueKeys` of `fetchOrCreateMany`, `fetchOrNewUpMany` and `updateOrCreateMany`
+ * too: they look rows up with the decoded value, miss the stored text and insert duplicates.
+ *
  * One stored value `acceptsValue` rejects fails every query that hydrates its row, preloads
  * included. To widen a predicate, deploy the wider reader everywhere before writing the new values.
  * Once such values are stored, the oldest safe rollback target is the wider reader; rolling back
@@ -127,6 +137,20 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  *   @column(jsonColumn('reading_items', 'labels', isArrayOf(isOneOf(['fiction', 'history']))))
  *   declare labels: ('fiction' | 'history')[] | null
  * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { isOneOf, jsonColumn } from '@kevinjohn/adonisjs-lucid-checked-columns'
+ * import { BaseModel, column } from '@adonisjs/lucid/orm'
+ *
+ * class ReadingItem extends BaseModel {
+ *   @column(jsonColumn('reading_items', 'state', isOneOf(['queued', 'finished'] as const)))
+ *   declare state: 'queued' | 'finished' | null
+ * }
+ *
+ * // The column stores '"queued"', so compare with the encoded text.
+ * await ReadingItem.query().where('state', JSON.stringify('queued'))
  * ```
  */
 export function jsonColumn<T>(

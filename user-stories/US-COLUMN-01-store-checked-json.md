@@ -25,8 +25,8 @@ As an application developer, I want a model property stored as JSON and checked 
 - Hook types accept optional `attribute` and `model` arguments. When Lucid passes them, exceptions name the model's table and the column's `columnName`; a direct call names the `table` and `column` arguments. They are not passed to `acceptsValue`; the predicate receives only the value. Exceptions name the column, not the row: the primary key may not be hydrated yet when a read is refused. `prepare` returns text or null; `consume` returns `T` or null. Neither hook performs the database write.
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
 - The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
-- The helper refuses an invalid value rather than repairing it; beyond JSON encoding on save and parsing on read, it changes nothing. Query-builder writes bypass it.
-- Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L309).
+- The helper refuses an invalid value rather than repairing it; beyond JSON encoding on save and parsing on read, it changes nothing. Query-builder writes bypass it. Query predicates such as `where` and `findBy` compare with the stored text, so the host binds `JSON.stringify(value)` for a scalar or an array of scalars, and keeps the column out of find-or-create search payloads, which Lucid reuses for the insert, and out of the `uniqueKeys` of the `*Many` find-or-create and update-or-create methods.
+- Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L326).
 
 ## User flow
 
@@ -81,4 +81,4 @@ flowchart TD
     C3 -->|True| C5["return parsed"]
 ```
 
-**Code references:** [jsonColumn](../src/json_column.ts#L132), [type predicates](../src/json_column.ts#L54), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).
+**Code references:** [jsonColumn](../src/json_column.ts#L156), [type predicates](../src/json_column.ts#L54), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).

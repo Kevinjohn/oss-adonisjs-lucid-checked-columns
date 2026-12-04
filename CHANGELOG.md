@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document that model query predicates must use a JSON column's stored text, and that find-or-create
+  search payloads and `*Many` `uniqueKeys` must leave a checked JSON column out.
 - `jsonColumn` returns a class instance; its hooks stay own properties, so spreading into `@column`
   keeps working.
 - `isoDateColumn` and `isoTimestampColumn` return a class instance; `prepare` is still `consume`,
