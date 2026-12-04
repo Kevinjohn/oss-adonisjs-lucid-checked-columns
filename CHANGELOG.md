@@ -6,6 +6,8 @@
   keeps working.
 - `isoDateColumn` and `isoTimestampColumn` return a class instance; `prepare` is still `consume`,
   and both stay own properties.
+- Column exceptions name the model's table and column when Lucid calls the hook; the `table`/`column`
+  arguments are the fallback for direct calls.
 
 ## 0.7.0 - 2026-12-02
 

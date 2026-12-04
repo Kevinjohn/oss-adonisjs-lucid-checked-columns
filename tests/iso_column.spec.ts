@@ -119,6 +119,45 @@ test.group('CheckedIsoColumn', () => {
   }
 })
 
+test.group('ISO columns on a Lucid model', () => {
+  test('exceptions name the model table and column when Lucid calls the hooks', async ({
+    assert,
+  }) => {
+    class Mission extends BaseModel {
+      static table = 'missions'
+
+      @column({ isPrimary: true })
+      declare id: number
+
+      @column({ ...isoDateColumn('stale_table', 'stale_column'), columnName: 'starts_on' })
+      declare startsOn: string
+
+      @column({ ...isoTimestampColumn('stale_table', 'stale_column'), columnName: 'ends_at' })
+      declare endsAt: string
+    }
+    Mission.boot()
+    Mission.useAdapter({ async insert() {} } as unknown as Parameters<typeof Mission.useAdapter>[0])
+
+    const mission = new Mission()
+    mission.startsOn = '2026-13-01'
+    mission.endsAt = '2026-07-18T10:00:00.000Z'
+    const write = await mission.save().then(
+      () => assert.fail('save should throw'),
+      (error: unknown) => error
+    )
+    assert.instanceOf(write, errors.E_INVALID_ISO_COLUMN_VALUE)
+    assert.include(write as object, { table: 'missions', column: 'starts_on', kind: 'date' })
+
+    try {
+      Mission.$createFromAdapterResult({ id: 2, starts_on: '2026-01-01', ends_at: 'soon' })
+      assert.fail('hydration should throw')
+    } catch (error) {
+      if (!(error instanceof errors.E_INVALID_ISO_COLUMN_VALUE)) throw error
+      assert.include(error, { table: 'missions', column: 'ends_at', kind: 'timestamp' })
+    }
+  })
+})
+
 test.group('ISO predicates', () => {
   test('isIsoDate accepts only real calendar dates', ({ assert }) => {
     for (const value of ['2026-01-31', '2028-02-29', '2000-02-29', '0001-01-01']) {

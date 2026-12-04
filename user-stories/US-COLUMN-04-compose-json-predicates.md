@@ -53,4 +53,4 @@ flowchart TD
 
 The loop checks presence and membership together at each index.
 
-**Code references:** [isBoolean](../src/json_column.ts#L53), [isOneOf](../src/json_column.ts#L69), [isArrayOf](../src/json_column.ts#L90), [JsonTypePredicate](../src/types.ts#L10).
+**Code references:** [isBoolean](../src/json_column.ts#L54), [isOneOf](../src/json_column.ts#L70), [isArrayOf](../src/json_column.ts#L91), [JsonTypePredicate](../src/types.ts#L10).

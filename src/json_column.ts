@@ -1,4 +1,5 @@
-import type { ColumnOptions } from '@adonisjs/lucid/types/model'
+import type { ColumnOptions, LucidRow } from '@adonisjs/lucid/types/model'
+import { columnIdentity } from './column_identity.ts'
 import {
   E_INVALID_JSON_COLUMN_VALUE,
   E_INVALID_PERSISTED_JSON,
@@ -99,7 +100,10 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
 
 /**
  * Column options that store one model property as JSON text and refuse an invalid value in both
- * directions. `null` passes through unchanged. `table` and `column` only name the column in exceptions.
+ * directions. `null` passes through unchanged. When Lucid calls a hook, exceptions name the model's
+ * table and the column's `columnName`; `table` and `column` name it when a hook is called directly.
+ * Exceptions name the column, not the row: Lucid hydrates by iterating the adapter result, so the
+ * primary key may not be set when a read is refused.
  * A written value is validated before and after encoding. Under unchanged host validation rules,
  * the encoded value passes read-side validation. The `consume` hook still validates every read.
  *
@@ -144,31 +148,40 @@ export class CheckedJsonColumn<T> implements JsonColumnOptions<T, JsonColumnInpu
     this.#acceptsValue = acceptsValue
   }
 
-  prepare = (value: JsonColumnInput<T> | null): string | null => {
+  #identify(attribute: string | undefined, model: LucidRow | undefined) {
+    return columnIdentity(this.#table, this.#column, attribute, model)
+  }
+
+  prepare = (
+    value: JsonColumnInput<T> | null,
+    attribute?: string,
+    model?: LucidRow
+  ): string | null => {
     if (value === null) return null
     // Called without a receiver, as the host wrote it.
     const acceptsValue = this.#acceptsValue
-    if (!acceptsValue(value)) throw new E_INVALID_JSON_COLUMN_VALUE(this.#table, this.#column)
+    if (!acceptsValue(value))
+      throw new E_INVALID_JSON_COLUMN_VALUE(...this.#identify(attribute, model))
     // The lib types promise a string, but functions and undefined serialise to undefined, and an
     // annotated declaration would narrow straight back to string on assignment.
     let encoded: string | undefined
     try {
       encoded = JSON.stringify(value) as string | undefined
     } catch (cause) {
-      throw new E_JSON_COLUMN_ENCODING(this.#table, this.#column, { cause })
+      throw new E_JSON_COLUMN_ENCODING(...this.#identify(attribute, model), { cause })
     }
     if (encoded === undefined) {
-      throw new E_UNDEFINED_JSON_COLUMN_VALUE(this.#table, this.#column)
+      throw new E_UNDEFINED_JSON_COLUMN_VALUE(...this.#identify(attribute, model))
     }
     // Encoding can change the shape (holes and NaN become null, toJSON replaces the value): refuse
     // an encoding the read side would reject instead of storing it.
     if (!acceptsValue(JSON.parse(encoded))) {
-      throw new E_INVALID_JSON_COLUMN_VALUE(this.#table, this.#column)
+      throw new E_INVALID_JSON_COLUMN_VALUE(...this.#identify(attribute, model))
     }
     return encoded
   }
 
-  consume = (value: unknown): T | null => {
+  consume = (value: unknown, attribute?: string, model?: LucidRow): T | null => {
     if (value === null) return null
     const acceptsValue = this.#acceptsValue
     let parsed: unknown = value
@@ -176,9 +189,10 @@ export class CheckedJsonColumn<T> implements JsonColumnOptions<T, JsonColumnInpu
       if (typeof value === 'string') parsed = JSON.parse(value)
     } catch {
       // No cause: the parser's message can quote the stored text, which may hold private data.
-      throw new E_INVALID_PERSISTED_JSON(this.#table, this.#column)
+      throw new E_INVALID_PERSISTED_JSON(...this.#identify(attribute, model))
     }
-    if (!acceptsValue(parsed)) throw new E_INVALID_PERSISTED_JSON(this.#table, this.#column)
+    if (!acceptsValue(parsed))
+      throw new E_INVALID_PERSISTED_JSON(...this.#identify(attribute, model))
     return parsed
   }
 }

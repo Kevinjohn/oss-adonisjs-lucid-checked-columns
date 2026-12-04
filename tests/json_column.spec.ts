@@ -259,6 +259,53 @@ test.group('jsonColumn on a Lucid model', () => {
       )
     }
   })
+  test('exceptions name the model table and column when Lucid calls the hooks', async ({
+    assert,
+  }) => {
+    const options = jsonColumn('stale_table', 'stale_column', isArrayOf(isOneOf(['Batman'])))
+    class Hero extends BaseModel {
+      static table = 'heroes'
+
+      @column({ isPrimary: true })
+      declare id: number
+
+      @column({ ...options, columnName: 'aliases_json' })
+      declare aliases: 'Batman'[]
+    }
+    Hero.boot()
+    Hero.useAdapter({ async insert() {} } as unknown as Parameters<typeof Hero.useAdapter>[0])
+
+    const hero = new Hero()
+    hero.aliases = ['Joker'] as never
+    const write = await hero.save().then(
+      () => assert.fail('save should throw'),
+      (error: unknown) => error
+    )
+    assert.instanceOf(write, errors.E_INVALID_JSON_COLUMN_VALUE)
+    assert.include(write as object, { table: 'heroes', column: 'aliases_json' })
+
+    try {
+      Hero.$createFromAdapterResult({ id: 2, aliases_json: '["Joker"]' })
+      assert.fail('hydration should throw')
+    } catch (error) {
+      if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+      assert.equal(error.table, 'heroes')
+      assert.equal(error.column, 'aliases_json')
+    }
+
+    // A direct call, or one naming no declared attribute, names the declared pair.
+    for (const attribute of [undefined, 'missing']) {
+      try {
+        options.consume('["Joker"]', attribute, new Hero())
+        assert.fail('consume should throw')
+      } catch (error) {
+        if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+        assert.equal(error.table, 'stale_table')
+        assert.equal(error.column, 'stale_column')
+      }
+    }
+  })
+
   test('Lucid skips a changed object when its own isDirty is false', async ({ assert }) => {
     const rows = new Map<number, Record<string, unknown>>()
     class RecordModel extends BaseModel {

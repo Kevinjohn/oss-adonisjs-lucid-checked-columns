@@ -1,3 +1,5 @@
+import type { LucidRow } from '@adonisjs/lucid/types/model'
+import { columnIdentity } from './column_identity.ts'
 import { E_INVALID_ISO_COLUMN_VALUE } from './errors.ts'
 import type { IsoColumnOptions, IsoDate, IsoTimestamp } from './types.ts'
 
@@ -65,12 +67,13 @@ export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
     this.#acceptsValue = acceptsValue
   }
 
-  consume = (value: unknown): T | null => {
+  consume = (value: unknown, attribute?: string, model?: LucidRow): T | null => {
     if (value === null) return null
     // Called without a receiver, as the host wrote it.
     const acceptsValue = this.#acceptsValue
     if (!acceptsValue(value)) {
-      throw new E_INVALID_ISO_COLUMN_VALUE(this.#table, this.#column, this.#kind)
+      const [table, column] = columnIdentity(this.#table, this.#column, attribute, model)
+      throw new E_INVALID_ISO_COLUMN_VALUE(table, column, this.#kind)
     }
     return value as T
   }
@@ -81,6 +84,8 @@ export class CheckedIsoColumn<T extends string> implements IsoColumnOptions<T> {
 /**
  * Column options that keep a canonical `YYYY-MM-DD` string unchanged in both directions and refuse
  * anything else. `null` passes through. `T` lets a host name its own string type for the property.
+ * When Lucid calls a hook, exceptions name the model's table and the column's `columnName`; `table`
+ * and `column` name it when a hook is called directly. Exceptions name the column, not the row.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example
@@ -103,7 +108,9 @@ export function isoDateColumn<T extends string = string>(
 
 /**
  * Column options that keep a canonical UTC instant with millisecond precision unchanged in both
- * directions and refuse anything else. `null` passes through.
+ * directions and refuse anything else. `null` passes through. When Lucid calls a hook, exceptions
+ * name the model's table and the column's `columnName`; `table` and `column` name it when a hook is
+ * called directly. Exceptions name the column, not the row.
  * @throws errors.E_INVALID_ISO_COLUMN_VALUE when the value is outside the canonical format.
  *
  * @example
