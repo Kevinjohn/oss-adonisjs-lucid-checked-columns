@@ -64,7 +64,7 @@ export default class Hero extends BaseModel {
   @column(jsonColumn('heroes', 'teams', isArrayOf(isOneOf(['Justice League', 'Titans'] as const))))
   declare teams: ('Justice League' | 'Titans')[]
 
-  @column(isoDateColumn('heroes', 'first_appeared_on'))
+  @column(isoDateColumn('heroes', 'first_appeared_on')) // text column
   declare firstAppearedOn: string | null
 
   @column(isoTimestampColumn('heroes', 'created_at')) // text column

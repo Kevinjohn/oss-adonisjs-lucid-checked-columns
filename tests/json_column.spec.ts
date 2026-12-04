@@ -304,6 +304,23 @@ test.group('jsonColumn on a Lucid model', () => {
         assert.equal(error.column, 'stale_column')
       }
     }
+
+    // A plain row, or a class without a table, cannot name the column: the declared pair stays.
+    class Tableless {
+      static $getColumn() {
+        return { columnName: 'aliases_json' }
+      }
+    }
+    for (const model of [{ aliases: '["Joker"]' }, Object.create(null), new Tableless()]) {
+      try {
+        options.consume('["Joker"]', 'aliases', model as never)
+        assert.fail('consume should throw')
+      } catch (error) {
+        if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+        assert.equal(error.table, 'stale_table')
+        assert.equal(error.column, 'stale_column')
+      }
+    }
   })
 
   test('Lucid skips a changed object when its own isDirty is false', async ({ assert }) => {
