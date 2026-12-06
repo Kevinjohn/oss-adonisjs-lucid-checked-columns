@@ -11,9 +11,9 @@
 - Column exceptions name the model's table and column when Lucid calls the hook; the `table`/`column`
   arguments are the fallback for direct calls.
 - Document that ISO columns need text storage and how to widen a JSON column predicate safely.
-- Write-side refusals no longer say "persisted": `E_INVALID_JSON_COLUMN_VALUE` reads `Invalid JSON
-value for <table>.<column>`; `E_INVALID_ISO_COLUMN_VALUE` reads `Invalid <kind> value for
-  <table>.<column>` on write and carries `direction` (`'write'` or `'read'`).
+- Write-side refusals no longer say "persisted": `E_INVALID_JSON_COLUMN_VALUE` reports
+  `Invalid JSON value for <table>.<column>`; `E_INVALID_ISO_COLUMN_VALUE` reports
+  `Invalid <kind> value for <table>.<column>` on write and carries `direction` (`'write'` or `'read'`).
 
 ## 0.7.0 - 2026-12-02
 

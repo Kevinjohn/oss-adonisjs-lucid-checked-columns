@@ -80,7 +80,7 @@ export default class Hero extends BaseModel {
 | `isoDateColumn(table, column)`                    | Enforces canonical calendar dates (`YYYY-MM-DD`, years `0001`–`9999`)            |
 | `isoTimestampColumn(table, column)`               | Enforces `Date#toISOString()` UTC format (3 ms digits, trailing `Z`)             |
 | `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)             |
-| `isJsonColumn(options)`                           | Detects columns declared with `jsonColumn` (pass `Model.$getColumn(name)`)       |
+| `isJsonColumn(options)`                           | Checks for the JSON-column marker in options (pass `Model.$getColumn(name)`)     |
 
 `jsonColumn` expects JSON text storage. Use a custom predicate for validation beyond the built-in
 predicates. The ISO helpers check the date or timestamp format, so apply any stronger date or
