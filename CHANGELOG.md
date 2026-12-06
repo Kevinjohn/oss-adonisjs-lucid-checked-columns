@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 - 2026-12-06
 
 - Document that model query predicates must use a JSON column's stored text, and that find-or-create
   search payloads and `*Many` `uniqueKeys` must leave a checked JSON column out.
