@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 - 2026-12-07
+
+- Add an optional TypeScript peer and align package tooling with the suite.
+
 ## 0.7.1 - 2026-12-06
 
 - Document that model query predicates must use a JSON column's stored text, and that find-or-create
