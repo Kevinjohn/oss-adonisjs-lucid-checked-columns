@@ -7,7 +7,7 @@ port="${DB_PORT:-55435}"
 owner_label=org.kevinjohn.checked-columns.worktree
 mode_label=org.kevinjohn.checked-columns.mode
 invocation_label=org.kevinjohn.checked-columns.invocation
-invocation_id="${BASHPID}-${RANDOM}-${RANDOM}"
+invocation_id="$$-${RANDOM}-${RANDOM}"
 command="${1:-}"
 
 fail() { echo "$*" >&2; exit 1; }
@@ -38,13 +38,13 @@ launching_child=false
 # ShellCheck does not follow the EXIT trap into this function.
 # shellcheck disable=SC2329
 remove_invocation_container() {
-  local ids
+  local ids id
   ids="$(docker container ls -aq --no-trunc --filter "label=$owner_label=$root" \
     --filter "label=$invocation_label=$invocation_id")" || return 1
   if [ -n "$ids" ]; then
-    local -a container_ids=()
-    mapfile -t container_ids <<<"$ids"
-    docker container rm -fv "${container_ids[@]}" >/dev/null
+    while IFS= read -r id; do
+      docker container rm -fv "$id" >/dev/null || return 1
+    done <<<"$ids"
   fi
 }
 
@@ -79,7 +79,7 @@ cleanup() {
         if ! kill -0 -- "-$child" 2>/dev/null; then break; fi
         sleep 0.1
       done
-      if kill -0 -- "-$child" 2>/dev/null; then
+      if (( attempt == 50 )); then
         kill -KILL -- "-$child" 2>/dev/null || true
       fi
     fi

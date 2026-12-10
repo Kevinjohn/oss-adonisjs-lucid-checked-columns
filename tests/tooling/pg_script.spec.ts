@@ -18,6 +18,7 @@ type Fixture = {
   dockerLog: string
   testStarted: string
   testTerminated: string
+  releaseTest: string
   env: NodeJS.ProcessEnv
   child?: ChildProcess
 }
@@ -38,15 +39,17 @@ async function makeFixture(
     dockerLog: path.join(directory, 'docker.log'),
     testStarted: path.join(directory, 'test-started'),
     testTerminated: path.join(directory, 'test-terminated'),
+    releaseTest: path.join(directory, 'release-test'),
     env: {},
   }
   registerCleanup(async () => {
     await writeFile(fixture.releaseCreate, '')
+    await writeFile(fixture.releaseTest, '')
     const child = fixture.child
-    if (child && child.exitCode === null && child.signalCode === null) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
       try {
-        process.kill(-child.pid!, 'SIGKILL')
+        process.kill(-child.pid, 'SIGKILL')
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
       }
@@ -70,7 +73,6 @@ async function makeFixture(
     '  done',
     '  touch "$MOCK_CREATE_STARTED"',
     '  if [[ "${MOCK_WAIT_FOR_CREATE:-0}" == 1 ]]; then',
-    "    trap '' HUP INT TERM",
     '    until [[ -e "$MOCK_RELEASE_CREATE" ]]; do sleep 0.02; done',
     '  fi',
     '  printf \'%s\\n\' fixture-container > "$MOCK_CREATED"',
@@ -106,7 +108,11 @@ async function makeFixture(
     'if [[ "${MOCK_TEST_SIGNALS_PARENT:-0}" == 1 ]]; then',
     '  trap \'touch "$MOCK_TEST_TERMINATED"; exit 0\' TERM',
     '  kill -TERM "$PPID"',
-    '  while :; do sleep 0.02; done',
+    '  for ((attempt=0; attempt<250; attempt++)); do',
+    '    [[ ! -e "$MOCK_RELEASE_TEST" ]] || exit 24',
+    '    sleep 0.02',
+    '  done',
+    '  exit 24',
     'fi',
   ].join('\n')
   await writeFile(path.join(bin, 'pnpm'), pnpmScript, { mode: 0o755 })
@@ -124,6 +130,7 @@ async function makeFixture(
     MOCK_INVOCATION_VALUE: path.join(directory, 'invocation-value'),
     MOCK_TEST_STARTED: fixture.testStarted,
     MOCK_TEST_TERMINATED: fixture.testTerminated,
+    MOCK_RELEASE_TEST: fixture.releaseTest,
     MOCK_WAIT_FOR_CREATE: options.waitForCreate ? '1' : '0',
     MOCK_FAIL_CREATE: options.failCreate ? '1' : '0',
     MOCK_TEST_SIGNALS_PARENT: options.testSignalsParent ? '1' : '0',
