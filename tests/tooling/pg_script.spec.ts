@@ -39,6 +39,8 @@ async function makeFixture(
     testLeavesDescendant?: boolean
     imagePresent?: boolean
     accelerateCreateTimeout?: boolean
+    failPull?: boolean
+    emptyCreateId?: boolean
   } = {}
 ): Promise<Fixture> {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'checked-columns-pg-script-'))
@@ -92,6 +94,7 @@ async function makeFixture(
     'if [[ "$1 $2" == "image pull" ]]; then',
     '  printf \'%s\\n\' "$$" > "$MOCK_PULL_PID"',
     '  touch "$MOCK_PULL_STARTED"',
+    '  if [[ "${MOCK_FAIL_PULL:-0}" == 1 ]]; then echo "pull failed" >&2; exit 37; fi',
     '  trap \'touch "$MOCK_PULL_TERMINATED"; exit 0\' TERM',
     '  until [[ -e "$MOCK_RELEASE_PULL" ]]; do sleep 0.02; done',
     '  exit 0',
@@ -111,7 +114,8 @@ async function makeFixture(
     '    until [[ -e "$MOCK_RELEASE_CREATE" ]]; do sleep 0.02; done',
     '  fi',
     '  touch "$MOCK_CREATE_FINISHED"',
-    '  if [[ "${MOCK_FAIL_CREATE:-0}" == 1 ]]; then exit 23; fi',
+    '  if [[ "${MOCK_FAIL_CREATE:-0}" == 1 ]]; then echo "create failed" >&2; exit 23; fi',
+    '  if [[ "${MOCK_EMPTY_CREATE_ID:-0}" == 1 ]]; then exit 0; fi',
     "  printf '%s\\n' 0123456789abcdef0123456789abcdef",
     '  exit 0',
     'fi',
@@ -198,6 +202,8 @@ async function makeFixture(
     MOCK_RELEASE_TEST: fixture.releaseTest,
     MOCK_WAIT_FOR_CREATE: options.waitForCreate ? '1' : '0',
     MOCK_FAIL_CREATE: options.failCreate ? '1' : '0',
+    MOCK_FAIL_PULL: options.failPull ? '1' : '0',
+    MOCK_EMPTY_CREATE_ID: options.emptyCreateId ? '1' : '0',
     MOCK_TEST_SIGNALS_PARENT: options.testSignalsParent ? '1' : '0',
     MOCK_TEST_LEAVES_DESCENDANT: options.testLeavesDescendant ? '1' : '0',
     MOCK_IMAGE_PRESENT: options.imagePresent === false ? '0' : '1',
@@ -223,8 +229,8 @@ test('removes a container created by a Docker command that exits before returnin
   const fixture = await makeFixture(cleanup, { failCreate: true })
   const result = await collectExit(await readChildOutput(launch(fixture)))
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
-  assert.equal(result.code, 1, result.text)
-  assert.include(result.text, 'Could not create PostgreSQL container')
+  assert.equal(result.code, 23, result.text)
+  assert.include(result.text, 'create failed')
   assert.match(dockerLog, /container ls -aq .*label=org\.kevinjohn\.checked-columns\.invocation=/)
   assert.match(dockerLog, /container rm -fv 0123456789abcdef0123456789abcdef/)
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
@@ -312,9 +318,30 @@ test('bounds local container creation and removes a partial container', async ({
   const createPid = Number(await readFile(fixture.createPid, 'utf8'))
   const result = await collectExit(output)
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
-  assert.equal(result.code, 1, result.text)
-  assert.include(result.text, 'Timed out creating PostgreSQL container')
+  assert.equal(result.code, 124, result.text)
+  assert.include(result.text, 'did not finish creating')
   assert.isFalse(await isAlive(createPid))
+  assert.match(dockerLog, /container rm -fv 0123456789abcdef0123456789abcdef/)
+  await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+})
+
+test('preserves a failed image pull status and diagnostic', async ({ cleanup, assert }) => {
+  const fixture = await makeFixture(cleanup, { imagePresent: false, failPull: true })
+  const result = await collectExit(await readChildOutput(launch(fixture)))
+  assert.equal(result.code, 37, result.text)
+  assert.include(result.text, 'pull failed')
+  assert.notInclude(await readFile(fixture.dockerLog, 'utf8'), 'container create')
+})
+
+test('reports a successful create that returns no container ID and cleans by label', async ({
+  cleanup,
+  assert,
+}) => {
+  const fixture = await makeFixture(cleanup, { emptyCreateId: true })
+  const result = await collectExit(await readChildOutput(launch(fixture)))
+  const dockerLog = await readFile(fixture.dockerLog, 'utf8')
+  assert.equal(result.code, 1, result.text)
+  assert.include(result.text, 'Docker did not return a container ID')
   assert.match(dockerLog, /container rm -fv 0123456789abcdef0123456789abcdef/)
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
 })
