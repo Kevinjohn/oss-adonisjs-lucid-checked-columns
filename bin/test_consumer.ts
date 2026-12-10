@@ -189,7 +189,42 @@ async function installConsumer(archive: string, appRoot: string, profile: Profil
     }
   }
   const candidateContextPath = join(appRoot, 'candidate_context_check.mjs')
-  const candidateContextSource = `import assert from 'node:assert/strict';\nimport { readFileSync, realpathSync } from 'node:fs';\nimport { dirname, join } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst candidateName=${JSON.stringify(packageName)};\nconst expected=${JSON.stringify(actualVersions)};\nconst candidateRoot=realpathSync(join(${JSON.stringify(appRoot)}, 'node_modules', candidateName));\nconst candidateManifest=JSON.parse(readFileSync(join(candidateRoot, 'package.json'), 'utf8'));\nassert.equal(candidateManifest.name, candidateName);\nassert.equal(candidateManifest.version, ${JSON.stringify(sourceManifest.version)});\nconst importer=pathToFileURL(join(candidateRoot, 'package.json')).href;\nfunction readPackageVersion(url, name) { let directory=dirname(fileURLToPath(url)); while (true) { try { const manifest=JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')); if (manifest.name===name) return manifest.version; } catch {} const parent=dirname(directory); if (parent===directory) throw new Error('Could not locate installed manifest for '+name); directory=parent; } }\nfor (const name of ['@adonisjs/core','@adonisjs/lucid','typescript']) { const resolved=import.meta.resolve(name, importer); assert.equal(readPackageVersion(resolved,name), expected[name], 'Candidate peer resolution mismatch for '+name); }\nassert.throws(() => import.meta.resolve('@adonisjs/assembler', importer), { code: 'ERR_MODULE_NOT_FOUND' });\n`
+  const candidateContextSource = `import assert from 'node:assert/strict'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const candidateName = ${JSON.stringify(packageName)}
+const expected = ${JSON.stringify(actualVersions)}
+const candidateRoot = realpathSync(join(import.meta.dirname, 'node_modules', candidateName))
+const manifestPath = join(candidateRoot, 'package.json')
+const candidate = JSON.parse(readFileSync(manifestPath, 'utf8'))
+assert.equal(candidate.name, candidateName)
+assert.equal(candidate.version, ${JSON.stringify(sourceManifest.version)})
+const importer = pathToFileURL(manifestPath)
+
+function readPackageVersion(url, name) {
+  let directory = dirname(fileURLToPath(url))
+  while (directory !== dirname(directory)) {
+    const path = join(directory, 'package.json')
+    if (existsSync(path)) {
+      const manifest = JSON.parse(readFileSync(path, 'utf8'))
+      if (manifest.name === name) return manifest.version
+    }
+    directory = dirname(directory)
+  }
+  throw new Error('Could not locate installed manifest for ' + name)
+}
+
+for (const name of ['@adonisjs/core', '@adonisjs/lucid', 'typescript']) {
+  const resolved = import.meta.resolve(name, importer)
+  assert.equal(readPackageVersion(resolved, name), expected[name], 'Candidate peer mismatch for ' + name)
+}
+const lucidEntry = import.meta.resolve('@adonisjs/lucid', importer)
+const lucidLuxon = import.meta.resolve('luxon', lucidEntry)
+assert.equal(readPackageVersion(lucidLuxon, 'luxon'), expected.luxon, 'Lucid Luxon peer mismatch')
+assert.throws(() => import.meta.resolve('@adonisjs/assembler', importer), { code: 'ERR_MODULE_NOT_FOUND' })
+`
   await writeFile(candidateContextPath, candidateContextSource)
   await runConsumerCommand(
     process.execPath,

@@ -7,7 +7,6 @@ test.group('Consumer command output', () => {
     assert,
   }) => {
     const password = randomBytes(24).toString('hex')
-    process.env.DB_PASSWORD = password
     let output = ''
     const originalWrite = process.stdout.write
     process.stdout.write = ((chunk: string | Uint8Array) => {
@@ -24,13 +23,12 @@ test.group('Consumer command output', () => {
           `await import(${JSON.stringify(harnessUrl)}); process.stdout.write(process.env.DB_PASSWORD); process.stderr.write(process.env.DB_PASSWORD); process.exitCode = 1`,
         ],
         process.cwd(),
-        { ...process.env }
+        { ...process.env, DB_PASSWORD: password }
       )
     } catch (error) {
       failure = error
     } finally {
       process.stdout.write = originalWrite
-      delete process.env.DB_PASSWORD
     }
     if (!(failure instanceof Error)) throw failure
     assert.include(failure.message, '[REDACTED]')
@@ -54,13 +52,19 @@ test.group('Consumer command output', () => {
 
   test('preserves aggregate cleanup causes while redacting their messages', ({ assert }) => {
     const secret = randomBytes(24).toString('hex')
+    const originalPassword = process.env.DB_PASSWORD
     process.env.DB_PASSWORD = secret
     const error = new AggregateError(
       [new Error('drop failed', { cause: new Error(`connection used ${secret}`) })],
       'cleanup failed'
     )
-    const message = sanitizeConsumerError(error)
-    delete process.env.DB_PASSWORD
+    let message: string
+    try {
+      message = sanitizeConsumerError(error)
+    } finally {
+      if (originalPassword === undefined) delete process.env.DB_PASSWORD
+      else process.env.DB_PASSWORD = originalPassword
+    }
     assert.include(message, 'cleanup failed')
     assert.include(message, 'drop failed')
     assert.include(message, 'caused by:')

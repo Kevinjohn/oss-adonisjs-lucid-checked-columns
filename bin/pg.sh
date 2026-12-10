@@ -2,14 +2,19 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-name="${DB_CONTAINER:-checked-columns-pg16}"
-port="${DB_PORT:-55435}"
 owner_label=org.kevinjohn.checked-columns.worktree
 mode_label=org.kevinjohn.checked-columns.mode
 invocation_label=org.kevinjohn.checked-columns.invocation
 invocation_id="$$-${RANDOM}-${RANDOM}"
 command="${1:-}"
 recovery_id=''
+if [ "$command" = consumer ]; then
+  name="${DB_CONTAINER:-checked-columns-consumer-pg16}"
+  port="${DB_PORT:-55453}"
+else
+  name="${DB_CONTAINER:-checked-columns-pg16}"
+  port="${DB_PORT:-55435}"
+fi
 
 fail() { echo "$*" >&2; exit 1; }
 
