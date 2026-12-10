@@ -108,6 +108,55 @@ test('lockfile and workspace changes run lint and typecheck', ({ assert }) => {
   }
 })
 
+test('documentation inputs select source checking and a site build', ({ assert }) => {
+  for (const path of [
+    'CONTRIBUTING.md',
+    'docs/guide/getting-started.md',
+    '.vitepress/navigation.ts',
+    'bin/docs_check.ts',
+    'index.ts',
+    'src/json_column.ts',
+    'tests/fixtures/release_consumer/model.ts',
+    'typedoc.json',
+    'tsconfig.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'patches/typedoc@0.28.20.patch',
+    '.github/workflows/docs.yml',
+  ]) {
+    const commands = listPlannedCommands(planChangedChecks(makeChangedFiles(path)))
+    assert.deepEqual(commands['docs check'], ['pnpm', 'docs:check'], path)
+    assert.deepEqual(commands['docs build'], ['pnpm', 'docs:build'], path)
+  }
+})
+
+test('a documentation page selects the site build without building the package', ({ assert }) => {
+  const commands = listPlannedCommands(
+    planChangedChecks(makeChangedFiles('docs/guide/getting-started.md'))
+  )
+  assert.deepEqual(commands['docs build'], ['pnpm', 'docs:build'])
+  assert.notProperty(commands, 'build')
+})
+
+test('deleted documentation inputs select source checking even under --static', ({ assert }) => {
+  for (const path of ['docs/guide/getting-started.md', 'typedoc.json']) {
+    const changes = [{ path, deleted: true }]
+    const commands = listPlannedCommands(planChangedChecks(changes))
+    assert.deepEqual(commands['docs check'], ['pnpm', 'docs:check'], path)
+    assert.deepEqual(commands['docs build'], ['pnpm', 'docs:build'], path)
+    assert.notProperty(commands, 'format', path)
+
+    const staticPlan = planChangedChecks(changes, { static: true })
+    assert.deepEqual(listPlannedCommands(staticPlan)['docs check'], ['pnpm', 'docs:check'], path)
+    assert.deepInclude(
+      staticPlan,
+      { label: 'docs build', skip: '--static leaves out pnpm docs:build' },
+      path
+    )
+  }
+})
+
 test('deleted files select checks but are never passed to tools', ({ assert }) => {
   const commands = listPlannedCommands(
     planChangedChecks([
@@ -185,9 +234,15 @@ test('--static names each selected suite in a skip line instead of running it', 
     }
   )
 
-  assert.deepEqual(Object.keys(listPlannedCommands(plan)), ['format', 'lint', 'typecheck'])
+  assert.deepEqual(Object.keys(listPlannedCommands(plan)), [
+    'format',
+    'lint',
+    'typecheck',
+    'docs check',
+  ])
   for (const [label, skip] of [
     ['test suite', '--static leaves out pnpm quick:test'],
+    ['docs build', '--static leaves out pnpm docs:build'],
     ['build', '--static leaves out pnpm build'],
   ])
     assert.deepInclude(plan, { label, skip })

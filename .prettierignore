@@ -1,3 +1,6 @@
 build/
 coverage/
 pnpm-lock.yaml
+docs/reference/api/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
