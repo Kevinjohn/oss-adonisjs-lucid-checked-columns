@@ -105,10 +105,23 @@ sending diagnostics to logs or error monitoring.
 
 ## PostgreSQL
 
-Use `table.text(...)` when the checked JSON value can be a string. PostgreSQL `table.json(...)`
-and `table.jsonb(...)` also work for values such as objects, arrays, numbers and booleans. The
-`pg` driver decodes native JSON before Lucid runs the predicate. A decoded JSON string is
-indistinguishable from raw JSON text to the hook, so use text storage for string values.
+Use `table.text(...)` when the checked JSON value can be a string or when its accepted top-level
+JSON types vary. PostgreSQL `table.json(...)` and `table.jsonb(...)` are safe when the database
+enforces the top-level type accepted by the predicate. The `pg` driver decodes native JSON before
+Lucid runs the predicate: a JSON string can look like JSON text to the hook, and JSON `null` looks
+like SQL `NULL` (which the hook allows). For an array-only predicate, constrain the column in the
+database; SQL `NULL` remains allowed:
+
+```sql
+-- Use json_typeof for a json column, or jsonb_typeof for jsonb.
+ALTER TABLE readings
+  ADD CONSTRAINT readings_flags_array
+  CHECK (stored_flags IS NULL OR jsonb_typeof(stored_flags) = 'array');
+```
+
+Use a type constraint that matches the predicate's accepted top-level JSON types. It rejects JSON
+strings and JSON `null` for this array column while allowing SQL `NULL`. Text storage remains the
+fallback when the database cannot enforce the accepted top-level types.
 
 Use `table.text(...)` for `isoDateColumn` and `isoTimestampColumn`. With their default parsers,
 `pg` returns JavaScript `Date` objects for native `DATE`, `TIMESTAMP` and `TIMESTAMPTZ`.
@@ -135,8 +148,10 @@ time zone explicitly for timestamps stored without one.
   A type predicate runs after parsing on reads and cannot enforce a pre-parse limit.
 - **Model saves and hydration only.** Lucid runs `prepare`/`consume` when a model is saved or
   hydrated; query builder writes, including `Model.query().update()`, bypass them. Query predicates
-  such as `where` and `findBy` compare with the stored text, so bind `JSON.stringify(value)` for a
-  scalar or an array of scalars; key order makes text equality unreliable for objects. Keep a
+  follow the database column type: text columns compare the stored encoding, PostgreSQL `json` has
+  no equality operator, and PostgreSQL `jsonb` compares JSON values structurally. For text columns,
+  bind `JSON.stringify(value)` for a scalar or an array of scalars; key order makes text equality
+  unreliable for objects. Keep a
   checked JSON column out of the search payload of `firstOrCreate`, `firstOrNew` and
   `updateOrCreate`: Lucid reuses that payload for the insert. Search by an ordinary column and put
   the JSON value in the save payload. Keep it out of the `uniqueKeys` of `fetchOrCreateMany`,

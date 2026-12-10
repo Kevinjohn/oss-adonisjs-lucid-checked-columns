@@ -75,6 +75,13 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
     }
   })
   tableCreated = true
+  if (dbClient === 'pg' && storage !== 'text') {
+    const typeOf = storage === 'json' ? 'json_typeof' : 'jsonb_typeof'
+    await client.rawQuery(
+      `ALTER TABLE "${tableName}" ADD CONSTRAINT "${tableName}_stored_flags_array" ` +
+        `CHECK (stored_flags IS NULL OR ${typeOf}(stored_flags) = 'array')`
+    )
+  }
 
   class Reading extends BaseModel {
     static table = tableName
@@ -114,7 +121,13 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
   }
 
   Reading.useAdapter(db.modelAdapter())
-  return { Reading, rows: () => client.from(tableName), tableName }
+  return {
+    Reading,
+    rows: () => client.from(tableName),
+    insertFlags: (value: string) =>
+      client.rawQuery(`INSERT INTO "${tableName}" (stored_flags) VALUES (?)`, [value]),
+    tableName,
+  }
 }
 
 test.group(`Checked columns on ${dbClient}`, () => {
@@ -129,7 +142,8 @@ test.group(`Checked columns on ${dbClient}`, () => {
         persisted.stored_flags,
         dbClient === 'pg' && storage !== 'text' ? flags : JSON.stringify(flags)
       )
-      const persistedEmpty = await rows().where('id', empty.id).firstOrFail()
+      const persistedEmpty = await rows().whereNull('stored_flags').firstOrFail()
+      assert.equal(persistedEmpty.id, empty.id)
       assert.isNull(persistedEmpty.stored_flags)
       const hydrated = await Reading.findOrFail(reading.id)
       assert.deepEqual(hydrated.flags, flags)
@@ -158,6 +172,29 @@ test.group(`Checked columns on ${dbClient}`, () => {
         column: 'stored_flags',
       })
     })
+
+    if (dbClient === 'pg' && storage !== 'text') {
+      test(`requires an accepted top-level type for native ${storage} values`, async ({
+        assert,
+      }) => {
+        const { Reading, rows, insertFlags } = await createFixture(storage)
+        await Reading.create({ flags: [true] })
+        const empty = await Reading.create({ flags: null })
+        const nullRows = await rows().whereNull('stored_flags')
+        assert.equal(nullRows.length, 1)
+        assert.equal(nullRows[0].id, empty.id)
+
+        for (const encoded of [JSON.stringify('[true]'), 'null']) {
+          const error: unknown = await insertFlags(encoded).then(
+            () => assert.fail('The native JSON top-level type constraint should reject this value'),
+            (cause: unknown) => cause
+          )
+          assert.equal(Reflect.get(error as object, 'code'), '23514')
+        }
+        const hydratedEmpty = await Reading.findOrFail(empty.id)
+        assert.isNull(hydratedEmpty.flags)
+      })
+    }
   }
 
   test('round-trips canonical ISO text and null unchanged', async ({ assert }) => {

@@ -6,6 +6,8 @@ name="${DB_CONTAINER:-checked-columns-pg16}"
 port="${DB_PORT:-55435}"
 owner_label=org.kevinjohn.checked-columns.worktree
 mode_label=org.kevinjohn.checked-columns.mode
+invocation_label=org.kevinjohn.checked-columns.invocation
+invocation_id="${BASHPID}-${RANDOM}-${RANDOM}"
 command="${1:-}"
 
 fail() { echo "$*" >&2; exit 1; }
@@ -30,6 +32,40 @@ fi
 
 container=''
 child=''
+pending_signal=''
+launching_child=false
+
+# ShellCheck does not follow the EXIT trap into this function.
+# shellcheck disable=SC2329
+remove_invocation_container() {
+  local ids
+  ids="$(docker container ls -aq --no-trunc --filter "label=$owner_label=$root" \
+    --filter "label=$invocation_label=$invocation_id")" || return 1
+  if [ -n "$ids" ]; then
+    local -a container_ids=()
+    mapfile -t container_ids <<<"$ids"
+    docker container rm -fv "${container_ids[@]}" >/dev/null
+  fi
+}
+
+signal_status() {
+  case "$1" in
+    HUP) echo 129 ;;
+    INT) echo 130 ;;
+    TERM) echo 143 ;;
+  esac
+}
+
+# ShellCheck does not follow the signal traps into this function.
+# shellcheck disable=SC2329
+handle_signal() {
+  if [ "$launching_child" = true ]; then
+    if [ -z "$pending_signal" ]; then pending_signal="$1"; fi
+  else
+    exit "$(signal_status "$1")"
+  fi
+}
+
 # ShellCheck does not follow the EXIT trap into this function.
 # shellcheck disable=SC2329
 cleanup() {
@@ -37,26 +73,34 @@ cleanup() {
   trap - EXIT
   trap '' HUP INT TERM
   if [ -n "$child" ]; then
-    kill -TERM -- "-$child" 2>/dev/null || true
-    for ((attempt = 0; attempt < 50; attempt++)); do
-      if ! kill -0 -- "-$child" 2>/dev/null; then break; fi
-      sleep 0.1
-    done
-    kill -KILL -- "-$child" 2>/dev/null || true
+    if kill -0 -- "-$child" 2>/dev/null; then
+      kill -TERM -- "-$child" 2>/dev/null || true
+      for ((attempt = 0; attempt < 50; attempt++)); do
+        if ! kill -0 -- "-$child" 2>/dev/null; then break; fi
+        sleep 0.1
+      done
+      if kill -0 -- "-$child" 2>/dev/null; then
+        kill -KILL -- "-$child" 2>/dev/null || true
+      fi
+    fi
     wait "$child" 2>/dev/null || true
   fi
   if [ -n "$container" ] && ! docker container rm -fv "$container" >/dev/null; then
     echo "Cleanup failed for PostgreSQL container $container" >&2
     if [ "$result" -eq 0 ]; then result=1; fi
+  elif [ -z "$container" ] && ! remove_invocation_container; then
+    echo "Cleanup failed for PostgreSQL invocation $invocation_id" >&2
+    if [ "$result" -eq 0 ]; then result=1; fi
   fi
   exit "$result"
 }
 trap 'cleanup "$?"' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'handle_signal HUP' HUP
+trap 'handle_signal INT' INT
+trap 'handle_signal TERM' TERM
 
-container="$(docker container create --name "$name" --label "$owner_label=$root" \
+container="$(trap '' HUP INT TERM; docker container create --name "$name" \
+  --label "$owner_label=$root" --label "$invocation_label=$invocation_id" \
   --label "$mode_label=$command" --publish "127.0.0.1:$port:5432" \
   --env POSTGRES_USER=package_test --env POSTGRES_PASSWORD=package_test \
   --env POSTGRES_DB=package_test postgres:16)"
@@ -79,6 +123,7 @@ echo "PostgreSQL listening on 127.0.0.1:$port ($name)"
 
 if [ "$command" = start ]; then
   container=''
+  trap - EXIT
   exit
 fi
 
@@ -87,8 +132,12 @@ for variable in $(compgen -v PG); do unset "$variable"; done
 export DB_CLIENT=pg DB_HOST=127.0.0.1 DB_PORT="$port"
 export DB_USER=package_test DB_PASSWORD=package_test DB_DATABASE=package_test
 set -m
+pending_signal=''
+launching_child=true
 pnpm test "$@" &
 child=$!
+launching_child=false
+if [ -n "$pending_signal" ]; then exit "$(signal_status "$pending_signal")"; fi
 if wait "$child"; then result=0; else result=$?; fi
 child=''
 exit "$result"
