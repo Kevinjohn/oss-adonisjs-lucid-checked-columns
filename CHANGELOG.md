@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.3 - 2026-12-10
+
 - Add a documentation site and generated API reference with source links that work in a fresh checkout.
 - Verify checked JSON and ISO columns through real Lucid model saves and hydration on SQLite and
   PostgreSQL 16, including native JSON decoding and refusal of native PostgreSQL date and timestamp
