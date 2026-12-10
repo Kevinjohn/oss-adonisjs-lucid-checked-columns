@@ -31,7 +31,8 @@ const sourceManifest = JSON.parse(await readFile(join(root, 'package.json'), 'ut
   exports: Record<string, string | Record<string, string>>
 }
 const requiredFiles = [
-  'consumer.ts',
+  'bin/test.ts',
+  'tests/consumer.spec.ts',
   'model.ts',
   'package.json',
   'pnpm-workspace.yaml',
@@ -86,6 +87,7 @@ function cleanEnvironment(
         (keepExternalPostgresEnvironment || !name.startsWith('PG')) &&
         !name.startsWith('DB_') &&
         name !== 'NODE_OPTIONS' &&
+        name !== 'NODE_PATH' &&
         name !== 'TS_EXEC_PWD' &&
         name !== 'CONSUMER_PG_MANAGED'
     )
@@ -112,14 +114,18 @@ function peerProfile(profile: Profile) {
   for (const [name, range] of Object.entries(peers)) {
     pinned[name] = profile === 'floor' ? exactFloor(range) : latestSelector(range)
   }
-  // Lucid 22.0 requires Luxon 3.4.4 even though the package's declared peer starts at 3.0.
+  // The host's Luxon floor must satisfy Lucid 22.0's peer requirement.
   pinned.luxon = profile === 'floor' ? '3.4.4' : '^3.0.0'
   return pinned
 }
 
 async function copyFixture(appRoot: string) {
   await mkdir(appRoot, { recursive: true })
-  for (const file of requiredFiles) await cp(join(fixture, file), join(appRoot, file))
+  for (const file of requiredFiles) {
+    const destination = join(appRoot, file)
+    await mkdir(dirname(destination), { recursive: true })
+    await cp(join(fixture, file), destination)
+  }
 }
 
 async function installConsumer(archive: string, appRoot: string, profile: Profile) {
@@ -169,11 +175,6 @@ async function installConsumer(archive: string, appRoot: string, profile: Profil
       `Installed candidate metadata mismatch: ${installedManifest.name}@${installedManifest.version}`
     )
   }
-  const exportsPath = join(appRoot, 'exports_check.mjs')
-  const exportsSource = `import assert from 'node:assert/strict';\nconst name=${JSON.stringify(packageName)};\nconst exportsMap=${JSON.stringify(installedManifest.exports)};\nfor (const key of Object.keys(exportsMap ?? {})) { const suffix=key==='.'?'':key.slice(1); await import(name+suffix); }\nassert.throws(() => import.meta.resolve(name+'/build/index.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });\nassert.throws(() => import.meta.resolve('@adonisjs/assembler'), { code: 'ERR_MODULE_NOT_FOUND' });\n`
-  await writeFile(exportsPath, exportsSource)
-  await runConsumerCommand(process.execPath, [exportsPath], appRoot, installerEnvironment)
-
   await runConsumerCommand('pnpm', ['exec', 'tsc'], appRoot, installerEnvironment)
   const actualVersions: Record<string, string> = {}
   for (const name of ['@adonisjs/core', '@adonisjs/lucid', 'luxon', 'typescript']) {
@@ -248,7 +249,7 @@ assert.throws(() => import.meta.resolve('@adonisjs/assembler', importer), { code
 async function runDatabase(appRoot: string, selected: Database) {
   const environment = cleanEnvironment(process.env, selected, process.env, isExternal)
   await withConsumerPostgresSchema(environment, async (isolatedEnvironment) => {
-    await runConsumerCommand(process.execPath, ['build/consumer.js'], appRoot, isolatedEnvironment)
+    await runConsumerCommand(process.execPath, ['build/bin/test.js'], appRoot, isolatedEnvironment)
   })
 }
 

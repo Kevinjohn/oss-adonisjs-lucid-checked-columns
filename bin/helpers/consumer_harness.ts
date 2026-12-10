@@ -3,21 +3,26 @@ import { spawn, type ChildProcess } from 'node:child_process'
 const signalExitCodes = { SIGINT: 130, SIGTERM: 143 } as const
 type InterruptSignal = keyof typeof signalExitCodes
 let interruptedBy: InterruptSignal | undefined
-let activeChild: ChildProcess | undefined
+let stopActiveCommand: (() => void) | undefined
 
 /** Install interruption handling for the CLI entrypoint only. */
 export function installConsumerCliSignals() {
   for (const signal of Object.keys(signalExitCodes) as InterruptSignal[]) {
-    process.once(signal, () => {
+    process.on(signal, () => {
       interruptedBy ??= signal
-      if (activeChild?.pid) {
-        try {
-          process.kill(-activeChild.pid, signal)
-        } catch (error) {
-          if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
-        }
-      }
+      stopActiveCommand?.()
     })
+  }
+}
+
+function signalCommand(child: ChildProcess, signal: NodeJS.Signals) {
+  const pid = child.pid
+  if (!pid || pid <= 1) return
+  try {
+    if (process.platform === 'win32') child.kill(signal)
+    else process.kill(-pid, signal)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
   }
 }
 
@@ -86,7 +91,20 @@ export async function runConsumerCommand(
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
   })
-  activeChild = child
+  // Give the managed launcher time to stop its own process group and remove Docker resources.
+  const terminationGrace = command === 'bash' && args[0] === 'bin/pg.sh' ? 45_000 : 1_000
+  let escalation: ReturnType<typeof setTimeout> | undefined
+  let timedOut = false
+  const stop = () => {
+    if (escalation) return
+    signalCommand(child, 'SIGTERM')
+    escalation = setTimeout(() => signalCommand(child, 'SIGKILL'), terminationGrace)
+  }
+  stopActiveCommand = stop
+  const deadline = setTimeout(() => {
+    timedOut = true
+    stop()
+  }, 10 * 60_000)
   let stdout = ''
   let stderr = ''
   child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
@@ -103,11 +121,14 @@ export async function runConsumerCommand(
     child.once('error', (error) => resolve({ code: null, signal: null, error }))
     child.once('close', (code, signal) => resolve({ code, signal }))
   })
-  if (activeChild === child) activeChild = undefined
+  clearTimeout(deadline)
+  clearTimeout(escalation)
+  if (stopActiveCommand === stop) stopActiveCommand = undefined
   const combined = `${stdout}${stderr}`
   const output = sanitizeConsumerOutput(combined, environment)
   if (output) process.stdout.write(output)
   assertConsumerActive()
+  if (timedOut) throw new Error('Consumer command exceeded its time limit')
   if (outcome.error || outcome.code !== 0) {
     const reason = outcome.error
       ? sanitizeConsumerError(outcome.error)
@@ -119,5 +140,5 @@ export async function runConsumerCommand(
       )
     )
   }
-  return sanitizeConsumerOutput(stdout, environment)
+  return stdout
 }

@@ -71,29 +71,44 @@ test.group('Consumer command output', () => {
     assert.notInclude(message, secret)
   })
 
-  test('cancels the active child process group after a CLI signal', async ({ assert }) => {
+  test('finishes cleanup after repeated signals and a TERM-resistant child', async ({ assert }) => {
     const { spawn } = await import('node:child_process')
     const harnessUrl = new URL('../../bin/helpers/consumer_harness.ts', import.meta.url).href
-    const script = `import { installConsumerCliSignals, runConsumerCommand, consumerInterruptionExitCode } from ${JSON.stringify(harnessUrl)}; installConsumerCliSignals(); process.stdout.write('READY\\n'); try { await runConsumerCommand(process.execPath, ['-e', 'setInterval(()=>{},1000)'], process.cwd()); } catch { process.exitCode = consumerInterruptionExitCode() ?? 1; }`
+    const worker = `
+      const supervisor = Number(process.argv[1])
+      if (supervisor <= 1 || process.ppid !== supervisor) process.exit(1)
+      process.on('SIGTERM', () => {})
+      process.stdout.write('worker started\\n')
+      process.kill(supervisor, 'SIGTERM')
+      setInterval(() => {}, 1_000)
+    `
+    const script = `
+      import { installConsumerCliSignals, runConsumerCommand, consumerInterruptionExitCode } from ${JSON.stringify(harnessUrl)}
+      installConsumerCliSignals()
+      process.once('SIGTERM', () => setTimeout(() => process.kill(process.pid, 'SIGTERM'), 25))
+      try {
+        await runConsumerCommand(process.execPath, ['-e', ${JSON.stringify(worker)}, String(process.pid)], process.cwd())
+      } catch {
+        process.exitCode = consumerInterruptionExitCode() ?? 1
+      } finally {
+        process.stdout.write('supervisor ran cleanup\\n')
+      }
+    `
     const child = spawn(
       process.execPath,
       ['--import=@poppinss/ts-exec', '--input-type=module', '-e', script],
       { cwd: process.cwd(), env: process.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
     )
     let output = ''
-    let signalled = false
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       output += chunk
-      if (!signalled && output.includes('READY')) {
-        signalled = true
-        process.kill(-child.pid!, 'SIGTERM')
-      }
     })
     const status = await new Promise<number | null>((resolve, reject) => {
       child.once('error', reject)
       child.once('close', (code) => resolve(code))
     })
     assert.equal(status, 143)
-    assert.ok(output.includes('READY'))
+    assert.include(output, 'worker started')
+    assert.include(output, 'supervisor ran cleanup')
   })
 })

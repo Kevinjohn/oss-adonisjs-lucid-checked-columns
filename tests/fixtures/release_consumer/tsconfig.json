@@ -6,7 +6,8 @@
     "skipLibCheck": true,
     "experimentalDecorators": true,
     "verbatimModuleSyntax": true,
+    "rootDir": ".",
     "outDir": "./build"
   },
-  "include": ["consumer.ts", "model.ts"]
+  "include": ["bin/**/*.ts", "tests/**/*.ts", "model.ts"]
 }

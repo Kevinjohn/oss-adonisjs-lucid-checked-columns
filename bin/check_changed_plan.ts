@@ -45,7 +45,8 @@ const isDocsInput = (path: string) =>
   docsInputs.includes(path) ||
   /^(docs|\.vitepress|patches|src|tests\/fixtures\/release_consumer)\//.test(path)
 
-const isSpec = (path: string) => /^tests\/.+\.spec\.ts$/.test(path)
+const isSpec = (path: string) =>
+  /^tests\/.+\.spec\.ts$/.test(path) && !path.startsWith('tests/fixtures/')
 const isTypeScript = (path: string) => /\.[cm]?tsx?$/.test(path)
 const isEslintIgnored = (path: string) => /^(tests\/fixtures|tmp)\//.test(path)
 const isLintable = (path: string) =>
