@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,6 +53,29 @@ test('the tracked source copy omits deleted paths and copies surviving assets', 
   await assert.rejects(() => stat(join(root, 'removed.md')), /ENOENT/)
   await assert.rejects(() => stat(join(root, 'removed.txt')), /ENOENT/)
   assert.deepEqual(await checkDocumentation(root, ['kept.md']), [])
+})
+
+test('a missing tracked page below an outside symlink still fails containment', async ({
+  assert,
+  cleanup,
+}) => {
+  const root = await deletedSourceFixture(cleanup)
+  const outside = await mkdtemp(join(tmpdir(), 'checked-columns-docs-outside-'))
+  cleanup(() => rm(outside, { recursive: true, force: true }))
+  const nested = join(root, 'nested')
+  await mkdir(nested)
+  await writeFile(join(nested, 'page.md'), '# Page\n')
+  execFileSync('git', ['add', '--', 'nested/page.md'], { cwd: root })
+  await rm(nested, { recursive: true })
+  await symlink(outside, nested, 'dir')
+
+  assert.deepEqual(await checkDocumentation(root), [
+    {
+      file: 'nested/page.md',
+      line: 1,
+      message: 'Link points outside the checkout: nested/page.md',
+    },
+  ])
 })
 
 async function deletedSourceFixture(cleanup: (callback: () => Promise<void>) => void) {

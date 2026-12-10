@@ -263,11 +263,15 @@ export async function checkDocumentation(root: string, files?: string[]): Promis
   } catch (error) {
     throw filesystemFailure('resolve checkout root', root, error)
   }
-  const selected =
-    files ??
-    (await listWorkingTreeFiles(root, { includeUntracked: true, pathspec: ['*.md'] }))
-      // Historical entries keep links to the documentation layout that existed when written.
-      .filter((file) => file !== 'CHANGELOG.md')
+  let selected = files
+  if (!selected) {
+    const workingTree = await listWorkingTreeFiles(root, {
+      includeUntracked: true,
+      pathspec: ['*.md'],
+    })
+    // Historical entries keep links to the documentation layout that existed when written.
+    selected = workingTree.filter((file) => file !== 'CHANGELOG.md')
+  }
   const read = (path: string) => {
     if (!cache.has(path)) cache.set(path, readFile(path, 'utf8'))
     return cache.get(path)!
