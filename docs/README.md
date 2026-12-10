@@ -8,7 +8,7 @@ there is no provider or migration to install.
 
 - [Getting started](guide/getting-started.md): install the release, select a helper, and understand
   the storage and query boundaries.
-- [API overview](reference/api.md): exported helpers, types, errors, and links to source.
+- [API overview](reference/api-overview.md): exported helpers, types, errors, and links to source.
 - [Package README](reference/): the package README with its examples and operational limits.
 - [Release-consumer evidence](conventions/release-consumer.md): historical conventions-check output and the
   current release-consumer fixture.

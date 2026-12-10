@@ -97,4 +97,4 @@ and redact them before sending diagnostics to external systems.
 
 The hooks parse and serialize JSON synchronously and set no size limit. Bound untrusted input before a
 model write and bound stored JSON at the database or ingestion boundary so hydration stays bounded.
-See the [API overview](../reference/api.md) for exported contracts and error classes.
+See the [API overview](../reference/api-overview.md) for exported contracts and error classes.
