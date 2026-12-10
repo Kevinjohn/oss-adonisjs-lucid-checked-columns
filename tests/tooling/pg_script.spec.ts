@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from '@japa/runner'
@@ -43,6 +43,7 @@ async function makeFixture(
     testLeavesDescendant?: boolean
     imagePresent?: boolean
     accelerateCreateTimeout?: boolean
+    interruptDuringChildRegistration?: boolean
     failPull?: boolean
     emptyCreateId?: boolean
     publishCreate?: boolean
@@ -208,15 +209,24 @@ async function makeFixture(
     'fi',
   ].join('\n')
   await writeFile(path.join(bin, 'pnpm'), pnpmScript, { mode: 0o755 })
-  if (options.accelerateCreateTimeout) {
+  if (options.accelerateCreateTimeout || options.interruptDuringChildRegistration) {
     await writeFile(
       path.join(bin, 'controlled-clock'),
       [
         'if [[ "$0" == */bin/pg.sh ]]; then',
         '  set -T',
-        '  trap \'if [[ "$BASH_COMMAND" == "(( SECONDS >= deadline ))" && -f "$MOCK_CREATE_STARTED" ]] && (( deadline > SECONDS + 30 )); then',
-        '    SECONDS=$deadline',
-        "  fi' DEBUG",
+        "  trap '",
+        '    if [[ "$MOCK_ACCELERATE_CREATE" == 1 && "$BASH_COMMAND" == "(( SECONDS >= deadline ))" && -f "$MOCK_CREATE_STARTED" ]] && (( deadline > SECONDS + 30 )); then',
+        '      SECONDS=$deadline',
+        '    fi',
+        '    if [[ "$MOCK_INTERRUPT_REGISTRATION" == 1 && "$BASH_COMMAND" == "child=\\$!" && "${1:-} ${2:-} ${3:-}" == "docker container create" ]]; then',
+        '      fixture_deadline=$((SECONDS + 5))',
+        '      until [[ -f "$MOCK_CREATE_STARTED" ]]; do',
+        '        ((SECONDS < fixture_deadline)) || exit 98',
+        '        sleep 0.02',
+        '      done',
+        '      kill -TERM "$$"',
+        "    fi' DEBUG",
         'fi',
       ].join('\n')
     )
@@ -224,8 +234,12 @@ async function makeFixture(
   await writeFile(fixture.dockerLog, '')
   fixture.env = {
     ...process.env,
-    BASH_ENV: options.accelerateCreateTimeout ? path.join(bin, 'controlled-clock') : '',
+    BASH_ENV:
+      options.accelerateCreateTimeout || options.interruptDuringChildRegistration
+        ? path.join(bin, 'controlled-clock')
+        : '',
     PATH: `${bin}:${process.env.PATH}`,
+    TMPDIR: directory,
     DB_CONTAINER: 'checked-columns-pg-script-fixture',
     DB_PORT: '55435',
     MOCK_DOCKER_LOG: fixture.dockerLog,
@@ -250,6 +264,8 @@ async function makeFixture(
     MOCK_TEST_TERMINATED: fixture.testTerminated,
     MOCK_RELEASE_TEST: fixture.releaseTest,
     MOCK_WAIT_FOR_CREATE: options.waitForCreate ? '1' : '0',
+    MOCK_ACCELERATE_CREATE: options.accelerateCreateTimeout ? '1' : '0',
+    MOCK_INTERRUPT_REGISTRATION: options.interruptDuringChildRegistration ? '1' : '0',
     MOCK_FAIL_CREATE: options.failCreate ? '1' : '0',
     MOCK_FAIL_PULL: options.failPull ? '1' : '0',
     MOCK_EMPTY_CREATE_ID: options.emptyCreateId ? '1' : '0',
@@ -360,6 +376,22 @@ test('cancels a partial create and removes it by invocation label without extern
   assert.match(dockerLog, /label=org\.kevinjohn\.checked-columns\.invocation=/)
   assert.match(dockerLog, /container rm -fv 0123456789abcdef0123456789abcdef/)
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+})
+
+test('completes cleanup when a signal arrives before the create process is registered', async ({
+  cleanup,
+  assert,
+}) => {
+  const fixture = await makeFixture(cleanup, {
+    waitForCreate: true,
+    interruptDuringChildRegistration: true,
+  })
+  const result = await collectExit(await readChildOutput(launch(fixture)))
+  assert.equal(result.code, 143, result.text)
+  assert.include(await readFile(fixture.dockerLog, 'utf8'), `container rm -fv ${containerId}`)
+  await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+  const remaining = await readdir(fixture.directory)
+  assert.isFalse(remaining.some((entry) => entry.startsWith('checked-columns-pg.')))
 })
 
 test('bounds local container creation and removes a partial container', async ({

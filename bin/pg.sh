@@ -130,10 +130,11 @@ handle_signal() {
 # ShellCheck does not follow the EXIT trap into this function.
 # shellcheck disable=SC2329
 cleanup() {
-  local result=$1 removed=0
-  trap - EXIT
   # Finish bounded resource cleanup on the first received signal.
   trap ':' HUP INT TERM
+  trap - EXIT
+  local result=$1 removed=0
+  pending_status=''
   if [ -n "$child" ]; then
     changing_child=true
     stop_child_group
