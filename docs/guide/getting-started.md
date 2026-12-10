@@ -6,15 +6,52 @@ canonical strings through the database adapter.
 
 ## Requirements and installation
 
-Use Node.js 24 or newer, AdonisJS core 7, and Lucid 22. Install the versioned release tarball from
-the [package README](../../README.md#install). The package is pre-release and is not published to
-npm. There is no provider registration, migration, or application configuration step.
+Use Node.js 24 or newer, AdonisJS core 7, and Lucid 22. Install release 0.7.2 from its versioned
+tarball:
+
+```sh
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.7.2/kevinjohn-adonisjs-lucid-checked-columns-0.7.2.tgz
+```
+
+The package is pre-release and is not published to npm. There is no provider registration, migration,
+or application configuration step.
 
 ## Add checked columns
 
 Choose `jsonColumn` for a JSON text column, `isoDateColumn` for a `YYYY-MM-DD` text column, or
 `isoTimestampColumn` for a UTC `Date#toISOString()` text column. Add the returned options to the
-Lucid `@column` decorator. The complete model example is in the [package README](../../README.md#use).
+Lucid `@column` decorator:
+
+```ts
+import { BaseModel, column } from '@adonisjs/lucid/orm'
+import {
+  isArrayOf,
+  isBoolean,
+  isOneOf,
+  isoDateColumn,
+  isoTimestampColumn,
+  jsonColumn,
+} from '@kevinjohn/adonisjs-lucid-checked-columns'
+
+export default class Hero extends BaseModel {
+  static table = 'heroes'
+
+  @column({ isPrimary: true })
+  declare id: number
+
+  @column(jsonColumn('heroes', 'active', isBoolean))
+  declare active: boolean
+
+  @column(jsonColumn('heroes', 'teams', isArrayOf(isOneOf(['Justice League', 'Titans'] as const))))
+  declare teams: ('Justice League' | 'Titans')[]
+
+  @column(isoDateColumn('heroes', 'first_appeared_on'))
+  declare firstAppearedOn: string | null
+
+  @column(isoTimestampColumn('heroes', 'created_at'))
+  declare createdAt: string
+}
+```
 
 For JSON, pass a type predicate such as `isBoolean`, `isOneOf`, or `isArrayOf`, or define one for the
 application's structure. Predicates receive unknown values and narrow them to the intended type.
@@ -46,9 +83,12 @@ and redact them before sending diagnostics to external systems.
 - Query predicates compare stored text. For a JSON scalar or array of scalars, compare with
   `JSON.stringify(value)`. Text equality for objects is unstable because property order changes the
   encoding.
-- Keep checked JSON columns out of the search payload for `firstOrCreate`, `firstOrNew`,
-  `updateOrCreate`, `fetchOrCreateMany`, `fetchOrNewUpMany`, and `updateOrCreateMany`. Use ordinary
-  columns to select rows and place the checked value in the model save payload.
+- Keep checked JSON columns out of the search payload for `firstOrCreate`, `firstOrNew`, and
+  `updateOrCreate`. Lucid reuses that search payload for an insert, so select with ordinary columns
+  and put the checked value in the model save payload.
+- Keep checked JSON columns out of the `uniqueKeys` for `fetchOrCreateMany`, `fetchOrNewUpMany`, and
+  `updateOrCreateMany`. These methods look up rows with the decoded value rather than stored JSON
+  text and can insert duplicates.
 - A rejected stored value causes any query hydrating that row to fail, including a preload. Widen a
   predicate and deploy the wider reader everywhere before writing newly accepted values. A rollback
   past that reader requires migrating or checking those rows first.

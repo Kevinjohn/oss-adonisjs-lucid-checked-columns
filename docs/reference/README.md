@@ -15,3 +15,17 @@ exports and their signatures.
 The helpers are model column hooks, not query-builder enforcement. Query-builder writes bypass
 `prepare` and predicates compare with the stored text. See [getting started](../guide/getting-started.md#storage-and-query-boundaries)
 for the storage, query, deployment, and dirty-tracking boundaries.
+
+## Errors
+
+Each exception has HTTP status `500`, a stable `code`, and table and column fields. These errors are
+for internal diagnostics; map them to a generic public error and redact messages, names, causes, and
+stack traces before external logging.
+
+| Code                            | HTTP status | Thrown when                                                                                                                                                               |
+| ------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E_INVALID_PERSISTED_JSON`      | `500`       | Stored JSON is malformed or fails the column's type predicate during hydration. The parser error is omitted because it can quote stored data.                             |
+| `E_INVALID_JSON_COLUMN_VALUE`   | `500`       | A value or its JSON encoding fails the type predicate before a write. An `undefined` value rejected by the predicate also uses this code.                                 |
+| `E_UNDEFINED_JSON_COLUMN_VALUE` | `500`       | The predicate accepts a value, but `JSON.stringify` returns `undefined` for it, so it has no JSON encoding.                                                               |
+| `E_JSON_COLUMN_ENCODING`        | `500`       | JSON encoding throws while preparing a write. The original exception is retained as `cause`, which may contain sensitive data.                                            |
+| `E_INVALID_ISO_COLUMN_VALUE`    | `500`       | A date or timestamp write or stored value fails the required canonical format. The exception includes `kind` (`date` or `timestamp`) and `direction` (`write` or `read`). |
