@@ -26,6 +26,38 @@ function signalCommand(child: ChildProcess, signal: NodeJS.Signals) {
   }
 }
 
+function commandIsAlive(child: ChildProcess) {
+  if (!child.pid || child.pid <= 1) return false
+  if (process.platform === 'win32') {
+    return child.exitCode === null && child.signalCode === null
+  }
+  try {
+    process.kill(-child.pid, 0)
+    return true
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ESRCH') return false
+    throw error
+  }
+}
+
+async function waitForCommandExit(child: ChildProcess, timeout: number) {
+  const deadline = Date.now() + timeout
+  while (commandIsAlive(child)) {
+    if (Date.now() >= deadline) return false
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  }
+  return true
+}
+
+async function stopCommand(child: ChildProcess, grace: number) {
+  signalCommand(child, 'SIGTERM')
+  if (await waitForCommandExit(child, grace)) return
+  signalCommand(child, 'SIGKILL')
+  if (!(await waitForCommandExit(child, 2_000))) {
+    throw new Error('The owned consumer command group did not exit after SIGKILL')
+  }
+}
+
 function currentSecrets(environment: NodeJS.ProcessEnv = process.env) {
   return new Set(
     Object.entries(environment)
@@ -93,12 +125,13 @@ export async function runConsumerCommand(
   })
   // Give the managed launcher time to stop its own process group and remove Docker resources.
   const terminationGrace = command === 'bash' && args[0] === 'bin/pg.sh' ? 45_000 : 1_000
-  let escalation: ReturnType<typeof setTimeout> | undefined
+  let stopping: Promise<void> | undefined
+  let terminationFailure: unknown
   let timedOut = false
   const stop = () => {
-    if (escalation) return
-    signalCommand(child, 'SIGTERM')
-    escalation = setTimeout(() => signalCommand(child, 'SIGKILL'), terminationGrace)
+    stopping ??= stopCommand(child, terminationGrace).catch((error: unknown) => {
+      terminationFailure = error
+    })
   }
   stopActiveCommand = stop
   const deadline = setTimeout(() => {
@@ -122,11 +155,13 @@ export async function runConsumerCommand(
     child.once('close', (code, signal) => resolve({ code, signal }))
   })
   clearTimeout(deadline)
-  clearTimeout(escalation)
+  // The direct child can close while descendants without inherited stdio are still alive.
+  await stopping
   if (stopActiveCommand === stop) stopActiveCommand = undefined
   const combined = `${stdout}${stderr}`
   const output = sanitizeConsumerOutput(combined, environment)
   if (output) process.stdout.write(output)
+  if (terminationFailure) throw terminationFailure
   assertConsumerActive()
   if (timedOut) throw new Error('Consumer command exceeded its time limit')
   if (outcome.error || outcome.code !== 0) {

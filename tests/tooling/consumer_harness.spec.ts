@@ -71,26 +71,52 @@ test.group('Consumer command output', () => {
     assert.notInclude(message, secret)
   })
 
-  test('finishes cleanup after repeated signals and a TERM-resistant child', async ({ assert }) => {
+  test('finishes cleanup after repeated signals and a TERM-resistant descendant', async ({
+    assert,
+  }) => {
     const { spawn } = await import('node:child_process')
     const harnessUrl = new URL('../../bin/helpers/consumer_harness.ts', import.meta.url).href
+    const descendant = `
+      process.on('SIGTERM', () => {})
+      process.send('ready')
+      setTimeout(() => process.exit(0), 4000)
+    `
     const worker = `
       const supervisor = Number(process.argv[1])
       if (supervisor <= 1 || process.ppid !== supervisor) process.exit(1)
-      process.on('SIGTERM', () => {})
-      process.stdout.write('worker started\\n')
-      process.kill(supervisor, 'SIGTERM')
-      setInterval(() => {}, 1_000)
+      const { spawn } = require('node:child_process')
+      const child = spawn(process.execPath, ['-e', ${JSON.stringify(descendant)}], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      })
+      child.once('message', () => {
+        process.stdout.write('descendant ready: ' + child.pid + '\\n')
+        process.kill(supervisor, 'SIGTERM')
+      })
     `
     const script = `
       import { installConsumerCliSignals, runConsumerCommand, consumerInterruptionExitCode } from ${JSON.stringify(harnessUrl)}
       installConsumerCliSignals()
+      const write = process.stdout.write.bind(process.stdout)
+      let output = ''
+      process.stdout.write = (chunk, ...args) => {
+        output += String(chunk)
+        return write(chunk, ...args)
+      }
       process.once('SIGTERM', () => setTimeout(() => process.kill(process.pid, 'SIGTERM'), 25))
       try {
         await runConsumerCommand(process.execPath, ['-e', ${JSON.stringify(worker)}, String(process.pid)], process.cwd())
-      } catch {
+      } catch (error) {
+        if (error.message !== 'Consumer run interrupted by SIGTERM') throw error
         process.exitCode = consumerInterruptionExitCode() ?? 1
       } finally {
+        const pid = Number(output.match(/descendant ready: (\\d+)/)?.[1])
+        if (!(pid > 1)) throw new Error('descendant did not report readiness')
+        try {
+          process.kill(pid, 0)
+          throw new Error('descendant still running at cleanup')
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error
+        }
         process.stdout.write('supervisor ran cleanup\\n')
       }
     `
@@ -108,7 +134,7 @@ test.group('Consumer command output', () => {
       child.once('close', (code) => resolve(code))
     })
     assert.equal(status, 143)
-    assert.include(output, 'worker started')
+    assert.include(output, 'descendant ready')
     assert.include(output, 'supervisor ran cleanup')
   })
 })
