@@ -134,6 +134,8 @@ sending diagnostics to logs or error monitoring.
 
 ## Where to go next
 
+- **Documentation**: [guide and generated API reference](docs/README.md).
+
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed validation
   contracts, edge cases and Mermaid diagrams.
 - **Runnable examples**: used for checked JSON labels across all four apps in

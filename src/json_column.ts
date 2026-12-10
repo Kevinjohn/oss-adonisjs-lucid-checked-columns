@@ -59,6 +59,8 @@ export const isBoolean: JsonTypePredicate<boolean> = (value): value is boolean =
  * Readonly literal tuples narrow to their literal union. Mutable tuples and widened lists
  * narrow to a validated member without excluding their entire element type on rejection.
  *
+ * @inlineType ListedMember
+ *
  * @example
  * ```ts
  * import { isOneOf } from '@kevinjohn/adonisjs-lucid-checked-columns'
@@ -79,6 +81,8 @@ export function isOneOf<const V extends readonly (string | number)[]>(
 
 /**
  * Narrows to a dense array whose every element passes `acceptsValue`. Sparse arrays are rejected.
+ *
+ * @inlineType DenseArray
  *
  * @example
  * ```ts
@@ -127,6 +131,8 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  * @throws errors.E_UNDEFINED_JSON_COLUMN_VALUE when an accepted write has no JSON encoding.
  * @throws errors.E_JSON_COLUMN_ENCODING when encoding a write throws. The original error is the
  *   `cause`.
+ *
+ * @inlineType JsonColumnInput
  *
  * @example
  * ```ts

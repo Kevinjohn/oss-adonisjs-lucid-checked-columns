@@ -1,0 +1,60 @@
+# Getting started
+
+This package validates a Lucid model property before persistence and after hydration. It is designed
+for text columns: JSON values are serialized as JSON text, and ISO values must remain identical
+canonical strings through the database adapter.
+
+## Requirements and installation
+
+Use Node.js 24 or newer, AdonisJS core 7, and Lucid 22. Install the versioned release tarball from
+the [package README](../../README.md#install). The package is pre-release and is not published to
+npm. There is no provider registration, migration, or application configuration step.
+
+## Add checked columns
+
+Choose `jsonColumn` for a JSON text column, `isoDateColumn` for a `YYYY-MM-DD` text column, or
+`isoTimestampColumn` for a UTC `Date#toISOString()` text column. Add the returned options to the
+Lucid `@column` decorator. The complete model example is in the [package README](../../README.md#use).
+
+For JSON, pass a type predicate such as `isBoolean`, `isOneOf`, or `isArrayOf`, or define one for the
+application's structure. Predicates receive unknown values and narrow them to the intended type.
+`isArrayOf` rejects sparse arrays. `null` passes through each helper; `undefined` is not a nullable
+value.
+
+For ISO dates, `isIsoDate` accepts only real calendar dates in four-digit years `0001` through
+`9999`. For timestamps, `isIsoTimestamp` accepts strings that round-trip exactly through
+`Date#toISOString()`, including three millisecond digits and a trailing `Z`.
+
+## Validation and errors
+
+Lucid calls `prepare` while saving a model and `consume` while hydrating one. Both directions
+validate; the helpers refuse malformed persisted JSON, values outside the predicate, and noncanonical
+ISO strings. They do not coerce values. Exceptions include the table and column for internal
+diagnostics. `E_INVALID_ISO_COLUMN_VALUE` also reports whether the rejected value came from a write or
+a read. `E_JSON_COLUMN_ENCODING` retains the original encoding exception as its `cause`; that cause
+may contain sensitive values. Keep messages, names, causes, and stack traces out of public responses,
+and redact them before sending diagnostics to external systems.
+
+## Storage and query boundaries
+
+- Store JSON as text. Native JSON columns that return decoded scalar strings are unsupported because
+  the read hook expects JSON text to parse.
+- Store ISO values in text columns. A native date or timestamp adapter result such as a JavaScript
+  `Date` is refused; values are not converted.
+- Query-builder writes such as `Model.query().update()` bypass model `prepare` hooks. Route writes
+  through model saves when validation is required.
+- Query predicates compare stored text. For a JSON scalar or array of scalars, compare with
+  `JSON.stringify(value)`. Text equality for objects is unstable because property order changes the
+  encoding.
+- Keep checked JSON columns out of the search payload for `firstOrCreate`, `firstOrNew`,
+  `updateOrCreate`, `fetchOrCreateMany`, `fetchOrNewUpMany`, and `updateOrCreateMany`. Use ordinary
+  columns to select rows and place the checked value in the model save payload.
+- A rejected stored value causes any query hydrating that row to fail, including a preload. Widen a
+  predicate and deploy the wider reader everywhere before writing newly accepted values. A rollback
+  past that reader requires migrating or checking those rows first.
+- Lucid dirty tracking can miss a change to a top-level JSON object whose own `isDirty` property is
+  `false`. Do not use that property on such objects.
+
+The hooks parse and serialize JSON synchronously and set no size limit. Bound untrusted input before a
+model write and bound stored JSON at the database or ingestion boundary so hydration stays bounded.
+See the [generated API reference](../reference/api/) for exported contracts and error classes.
