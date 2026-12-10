@@ -53,7 +53,7 @@ const isLintable = (path: string) =>
 
 /** Files that cannot change the built package. */
 function isOutsidePackage(path: string): boolean {
-  return /^(tests|\.github)\//.test(path) || /^(?:user-stories\/.+|[^/]+)\.md$/.test(path)
+  return /^(docs|tests|\.github)\//.test(path) || /^(?:user-stories\/.+|[^/]+)\.md$/.test(path)
 }
 
 interface CheckStepSelection {

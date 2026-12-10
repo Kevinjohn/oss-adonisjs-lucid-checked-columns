@@ -131,6 +131,14 @@ test('documentation inputs select source checking and a site build', ({ assert }
   }
 })
 
+test('a documentation page selects the site build without building the package', ({ assert }) => {
+  const commands = listPlannedCommands(
+    planChangedChecks(makeChangedFiles('docs/guide/getting-started.md'))
+  )
+  assert.deepEqual(commands['docs build'], ['pnpm', 'docs:build'])
+  assert.notProperty(commands, 'build')
+})
+
 test('deleted documentation inputs select source checking even under --static', ({ assert }) => {
   for (const path of ['docs/guide/getting-started.md', 'typedoc.json']) {
     const changes = [{ path, deleted: true }]
