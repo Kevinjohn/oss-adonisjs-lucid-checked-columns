@@ -28,7 +28,7 @@ jobs:
           fi
           gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --interval 30 --exit-status
           if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" |
-            jq -e --argjson required '["checks"]' '.jobs as $jobs | all($required[]; . as $name | any($jobs[]; .name == $name and .status == "completed" and .conclusion == "success"))' >/dev/null; then
+            jq -e --argjson required '["checks","postgres"]' '.jobs as $jobs | all($required[]; . as $name | any($jobs[]; .name == $name and .status == "completed" and .conclusion == "success"))' >/dev/null; then
             echo "Could not verify every required check succeeded in CI run $run_id" >&2
             exit 1
           fi

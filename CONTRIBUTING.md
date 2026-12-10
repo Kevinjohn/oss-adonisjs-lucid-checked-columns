@@ -22,15 +22,20 @@ pnpm quick:test
 
 Run the repository scripts, not the bare tools. They carry the flags used by CI.
 
-| Script              | What it does                                              |
-| ------------------- | --------------------------------------------------------- |
-| `pnpm format:check` | Checks formatting on repository files                     |
-| `pnpm lint`         | Runs ESLint with the AdonisJS config (`--max-warnings 0`) |
-| `pnpm typecheck`    | Runs TypeScript without emitting                          |
-| `pnpm quick:test`   | Runs the Japa test suite                                  |
-| `pnpm test`         | Runs `pnpm lint` and `pnpm quick:test` with 100% coverage |
-| `pnpm build`        | Compiles to `build/` and emits declarations               |
-| `pnpm release`      | Runs the release readiness gate (`bin/release_check.sh`)  |
+| Script                             | What it does                                              |
+| ---------------------------------- | --------------------------------------------------------- |
+| `pnpm format:check`                | Checks formatting on repository files                     |
+| `pnpm lint`                        | Runs ESLint with the AdonisJS config (`--max-warnings 0`) |
+| `pnpm typecheck`                   | Runs TypeScript without emitting                          |
+| `pnpm quick:test`                  | Runs the Japa test suite                                  |
+| `pnpm test`                        | Runs `pnpm lint` and `pnpm quick:test` with 100% coverage |
+| `pnpm test:pg`                     | Runs the suite with a temporary PostgreSQL 16 container   |
+| `pnpm pg:start` and `pnpm pg:stop` | Start or stop the local PostgreSQL test container         |
+| `pnpm build`                       | Compiles to `build/` and emits declarations               |
+| `pnpm release`                     | Runs the release readiness gate (`bin/release_check.sh`)  |
+
+See [running database tests](README.md#running-database-tests) for parallel runs, local servers and
+cleanup after interruption.
 
 ## Documentation
 

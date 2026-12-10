@@ -1,8 +1,8 @@
 # Getting started
 
-This package validates a Lucid model property before persistence and after hydration. It is designed
-for text columns: JSON values are serialized as JSON text, and ISO values must remain identical
-canonical strings through the database adapter.
+This package validates a Lucid model property before persistence and after hydration. JSON text and
+ISO text columns are the default. PostgreSQL `json` and `jsonb` columns need a database constraint
+on the accepted top-level types and a predicate that accepts the database's returned representation.
 
 ## Requirements and installation
 
@@ -13,8 +13,8 @@ tarball:
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.7.2/kevinjohn-adonisjs-lucid-checked-columns-0.7.2.tgz
 ```
 
-The package is pre-release and is not published to npm. There is no provider registration, migration,
-or application configuration step.
+The package is pre-release and is not published to npm. Apply its options to a Lucid model column.
+Set up the host schema using the [storage requirements](#storage-and-query-boundaries) below.
 
 ## Add checked columns
 
@@ -74,21 +74,41 @@ and redact them before sending diagnostics to external systems.
 
 ## Storage and query boundaries
 
-- Store JSON as text. Native JSON columns that return decoded scalar strings are unsupported because
-  the read hook expects JSON text to parse.
+- Store JSON as text when its top-level value can be a string or validation depends on key order.
+  PostgreSQL decodes native `json` and `jsonb` before the hook runs, so a JSON string can be
+  mistaken for JSON text and JSON `null` is indistinguishable from allowed SQL `NULL`. For an
+  array-only predicate, constrain the database column to arrays while allowing SQL `NULL`:
+
+  ```sql
+  ALTER TABLE readings
+    ADD CONSTRAINT readings_flags_array
+    CHECK (stored_flags IS NULL OR jsonb_typeof(stored_flags) = 'array');
+  ```
+
+  Use `json_typeof` for a `json` column. A native column constraint must match the top-level types
+  accepted by the predicate. A constraint can allow multiple supported types. The predicate must
+  accept the returned representation, including any object key reordering by `jsonb`.
+
 - Store ISO values in text columns. A native date or timestamp adapter result such as a JavaScript
   `Date` is refused; values are not converted.
 - Query-builder writes such as `Model.query().update()` bypass model `prepare` hooks. Route writes
   through model saves when validation is required.
-- Query predicates compare stored text. For a JSON scalar or array of scalars, compare with
-  `JSON.stringify(value)`. Text equality for objects is unstable because property order changes the
-  encoding.
+- Query predicates follow the database column type: text columns compare stored encodings,
+  PostgreSQL `json` has no equality operator, and PostgreSQL `jsonb` compares values structurally.
+  For text columns, compare a JSON scalar or array of scalars with `JSON.stringify(value)`; text
+  equality for objects is unstable because property order changes the encoding. Encode JSONB array
+  query parameters with `JSON.stringify` so `pg` binds JSON instead of a PostgreSQL array:
+
+  ```ts
+  await Reading.query().where('stored_flags', JSON.stringify([true, false]))
+  ```
+
 - Keep checked JSON columns out of the search payload for `firstOrCreate`, `firstOrNew`, and
   `updateOrCreate`. Lucid reuses that search payload for an insert, so select with ordinary columns
   and put the checked value in the model save payload.
 - Keep checked JSON columns out of the `uniqueKeys` for `fetchOrCreateMany`, `fetchOrNewUpMany`, and
-  `updateOrCreateMany`. These methods look up rows with the decoded value rather than stored JSON
-  text and can insert duplicates.
+  `updateOrCreateMany`. These methods query with the original value, which can miss stored text or
+  fail to bind a JSONB array.
 - A rejected stored value causes any query hydrating that row to fail, including a preload. Widen a
   predicate and deploy the wider reader everywhere before writing newly accepted values. A rollback
   past that reader requires migrating or checking those rows first.

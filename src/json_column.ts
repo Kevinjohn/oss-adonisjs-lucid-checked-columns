@@ -103,23 +103,32 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
 }
 
 /**
- * Column options that store one model property as JSON text and refuse an invalid value in both
- * directions. `null` passes through unchanged. When Lucid calls a hook, exceptions name the model's
- * table and the column's `columnName`; `table` and `column` name it when a hook is called directly.
+ * Column options that encode one model property as JSON and refuse an invalid value in both
+ * directions. `null` passes through unchanged. Text columns receive JSON text from the hooks.
+ * PostgreSQL `json` and `jsonb` columns decode values before `consume`, so constrain their accepted
+ * top-level JSON types in the database; a decoded JSON string can be mistaken for JSON text, and
+ * JSON `null` is indistinguishable from allowed SQL `NULL`. When Lucid calls a hook, exceptions
+ * name the model's table and the column's `columnName`; `table` and `column` name it when a hook is
+ * called directly.
  * Exceptions name the column, not the row: Lucid hydrates by iterating the adapter result, so the
  * primary key may not be set when a read is refused.
- * A written value is validated before and after encoding. Under unchanged host validation rules,
- * the encoded value passes read-side validation. The `consume` hook still validates every read.
+ * A written value is validated before and after encoding. If the database normalizes the value,
+ * the predicate must accept the returned representation. For example, PostgreSQL `jsonb` can
+ * reorder object keys. Use text storage when validation depends on key order. The `consume` hook
+ * validates every read.
  *
  * The hooks run on model saves and hydration only; query builder writes such as
- * `Model.query().update()` bypass them. Query predicates such as `where` and `findBy` compare with
- * the stored text: bind `JSON.stringify(value)` for a scalar or an array of scalars. Text equality
- * is unreliable for objects, because key order changes the text. Keep a checked JSON column out of
- * the search payload of `firstOrCreate`, `firstOrNew` and `updateOrCreate`: Lucid reuses that
+ * `Model.query().update()` bypass them. Query predicates follow the database column type: text
+ * columns compare stored encodings, PostgreSQL `json` has no equality operator, and PostgreSQL
+ * `jsonb` compares values structurally. For text columns, bind `JSON.stringify(value)` for a scalar
+ * or an array of scalars. Text equality is unreliable for objects, because key order changes the
+ * text. Also encode array parameters for `jsonb` so `pg` binds JSON rather than a PostgreSQL array.
+ * Keep a checked JSON column out of the search payload of `firstOrCreate`, `firstOrNew` and
+ * `updateOrCreate`: Lucid reuses that
  * payload for the insert, where an encoded value fails `prepare` or a string-accepting predicate
  * encodes it twice. Search by an ordinary column and put the JSON value in the save payload. Keep
  * it out of the `uniqueKeys` of `fetchOrCreateMany`, `fetchOrNewUpMany` and `updateOrCreateMany`
- * too: they look rows up with the decoded value, miss the stored text and insert duplicates.
+ * too. They query with the original value and can miss stored text or fail to bind a JSONB array.
  *
  * One stored value `acceptsValue` rejects fails every query that hydrates its row, preloads
  * included. To widen a predicate, deploy the wider reader everywhere before writing the new values.
@@ -155,7 +164,7 @@ export function isArrayOf<T>(acceptsValue: JsonTypePredicate<T>): JsonTypePredic
  *   declare state: 'queued' | 'finished' | null
  * }
  *
- * // The column stores '"queued"', so compare with the encoded text.
+ * // For this text column, compare with the stored encoding.
  * await ReadingItem.query().where('state', JSON.stringify('queued'))
  * ```
  */

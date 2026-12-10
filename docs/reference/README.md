@@ -12,9 +12,11 @@ subpath exports the shared TypeScript contracts: `IsoColumnOptions`, `IsoDate`, 
 `JsonColumnOptions`, and `JsonTypePredicate`. The [API overview](api-overview.md) links to the
 source declarations and explains how to build the full reference.
 
-The helpers are model column hooks, not query-builder enforcement. Query-builder writes bypass
-`prepare` and predicates compare with the stored text. See [getting started](../guide/getting-started.md#storage-and-query-boundaries)
-for the storage, query, deployment, and dirty-tracking boundaries.
+Lucid applies the helpers on model saves and hydration. Query-builder writes bypass `prepare`,
+and predicates use the physical column type's operators. Text columns compare encoded strings.
+PostgreSQL `json` has no equality operator, and `jsonb` compares JSON values structurally. See
+[getting started](../guide/getting-started.md#storage-and-query-boundaries) for the storage, query,
+deployment, and dirty-tracking boundaries.
 
 ## Errors
 
