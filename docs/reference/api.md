@@ -4,12 +4,12 @@ The [root entry point](../../index.ts) exports the column helpers, predicates, s
 `errors` namespace. The `@kevinjohn/adonisjs-lucid-checked-columns/types` subpath exposes the same
 shared TypeScript types.
 
-| API                                                                                     | Source                                                                            |
-| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `jsonColumn`, `isArrayOf`, `isBoolean`, `isJsonColumn`, `isOneOf`                       | [JSON columns and predicates](../../src/json_column.ts)                           |
-| `isoDateColumn`, `isoTimestampColumn`, `isIsoDate`, `isIsoTimestamp`                    | [ISO columns and predicates](../../src/iso_column.ts)                             |
-| `IsoColumnOptions`, `IsoDate`, `IsoTimestamp`, `JsonColumnOptions`, `JsonTypePredicate` | [Type declarations](../../src/types.ts)                                           |
-| `errors`                                                                                | [Exception declarations](../../src/errors.ts) and [error codes](README.md#errors) |
+| API                                                                                     | Source                                                  |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `jsonColumn`, `isArrayOf`, `isBoolean`, `isJsonColumn`, `isOneOf`                       | [JSON columns and predicates](../../src/json_column.ts) |
+| `isoDateColumn`, `isoTimestampColumn`, `isIsoDate`, `isIsoTimestamp`                    | [ISO columns and predicates](../../src/iso_column.ts)   |
+| `IsoColumnOptions`, `IsoDate`, `IsoTimestamp`, `JsonColumnOptions`, `JsonTypePredicate` | [Type declarations](../../src/types.ts)                 |
+| `errors`                                                                                | [Exception declarations](../../src/errors.ts)           |
 
 ## Generate and preview the reference
 
