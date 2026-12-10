@@ -1,43 +1,65 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 
 const signalExitCodes = { SIGINT: 130, SIGTERM: 143 } as const
-let interruptedBy: keyof typeof signalExitCodes | undefined
-const secrets = new Set(
-  Object.entries(process.env)
-    .filter(
-      ([name, value]) =>
-        value &&
-        /(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|APP_KEY|DATABASE_URL|DB_URL)$/i.test(
-          name
-        )
-    )
-    .map(([, value]) => value)
-    .filter((value): value is string => Boolean(value))
-)
+type InterruptSignal = keyof typeof signalExitCodes
+let interruptedBy: InterruptSignal | undefined
+let activeChild: ChildProcess | undefined
 
-for (const signal of Object.keys(signalExitCodes) as (keyof typeof signalExitCodes)[]) {
-  process.on(signal, () => {
-    interruptedBy ??= signal
-  })
+/** Install interruption handling for the CLI entrypoint only. */
+export function installConsumerCliSignals() {
+  for (const signal of Object.keys(signalExitCodes) as InterruptSignal[]) {
+    process.once(signal, () => {
+      interruptedBy ??= signal
+      if (activeChild?.pid) {
+        try {
+          process.kill(-activeChild.pid, signal)
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error
+        }
+      }
+    })
+  }
 }
 
-/** Track a temporary database secret for output redaction. */
-export function setConsumerSecret(value: string) {
-  if (value) secrets.add(value)
+function currentSecrets(environment: NodeJS.ProcessEnv = process.env) {
+  return new Set(
+    Object.entries(environment)
+      .filter(
+        ([name, value]) =>
+          value &&
+          /(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|APP_KEY|DATABASE_URL|DB_URL)$/i.test(
+            name
+          )
+      )
+      .map(([, value]) => value as string)
+  )
 }
 
-/** Redact environment credentials from output and caught errors. */
-export function sanitizeConsumerOutput(value: unknown) {
+/** Redact environment credentials from output and caught errors at emission time. */
+export function sanitizeConsumerOutput(
+  value: unknown,
+  environment: NodeJS.ProcessEnv = process.env
+) {
   let output = String(value)
-  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
+  for (const secret of [...currentSecrets(environment)].sort((a, b) => b.length - a.length)) {
     output = output.split(secret).join('[REDACTED]')
   }
   return output
 }
 
 /** Return a caught error message without a stack or unredacted environment values. */
-export function sanitizeConsumerError(error: unknown) {
-  return sanitizeConsumerOutput(error instanceof Error ? error.message : error)
+export function sanitizeConsumerError(error: unknown): string {
+  if (error instanceof AggregateError) {
+    return sanitizeConsumerOutput(
+      `${error.message}: ${[...error.errors].map(sanitizeConsumerError).join('; ')}`
+    )
+  }
+  if (error instanceof Error) {
+    const cause = 'cause' in error ? error.cause : undefined
+    const message = sanitizeConsumerOutput(error.message)
+    return cause === undefined ? message : `${message}; caused by: ${sanitizeConsumerError(cause)}`
+  }
+  return sanitizeConsumerOutput(error)
 }
 
 /** Stop starting work after a signal while allowing the caller's cleanup to finish. */
@@ -50,23 +72,52 @@ export function consumerInterruptionExitCode() {
   return interruptedBy && signalExitCodes[interruptedBy]
 }
 
-/** Run one child command, retaining its output and useful failure details. */
-export function runConsumerCommand(
+/** Run one child command, retaining redacted output and useful failure details. */
+export async function runConsumerCommand(
   command: string,
   args: string[],
   cwd: string,
   environment: NodeJS.ProcessEnv = process.env
 ) {
   assertConsumerActive()
-  const result = spawnSync(command, args, { cwd, env: environment, encoding: 'utf8' })
-  const commandOutput = [result.stdout, result.stderr].filter(Boolean).join('')
-  const output = sanitizeConsumerOutput(commandOutput)
+  const child = spawn(command, args, {
+    cwd,
+    env: environment,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    detached: true,
+  })
+  activeChild = child
+  let stdout = ''
+  let stderr = ''
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    stdout += chunk
+  })
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk
+  })
+  const outcome = await new Promise<{
+    code: number | null
+    signal: NodeJS.Signals | null
+    error?: Error
+  }>((resolve) => {
+    child.once('error', (error) => resolve({ code: null, signal: null, error }))
+    child.once('close', (code, signal) => resolve({ code, signal }))
+  })
+  if (activeChild === child) activeChild = undefined
+  const combined = `${stdout}${stderr}`
+  const output = sanitizeConsumerOutput(combined, environment)
   if (output) process.stdout.write(output)
   assertConsumerActive()
-  if (result.error || result.status !== 0) {
+  if (outcome.error || outcome.code !== 0) {
+    const reason = outcome.error
+      ? sanitizeConsumerError(outcome.error)
+      : `exit ${outcome.code ?? `signal ${outcome.signal ?? 'unknown'}`}`
     throw new Error(
-      `${command} exited ${result.status ?? 'before starting'}: ${output.slice(-6000)}`
+      sanitizeConsumerOutput(
+        `${command} ${args.join(' ')} failed (${reason}); output: ${output.slice(-6000)}`,
+        environment
+      )
     )
   }
-  return result.stdout
+  return sanitizeConsumerOutput(stdout, environment)
 }

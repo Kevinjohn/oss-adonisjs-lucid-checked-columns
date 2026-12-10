@@ -17,7 +17,9 @@ on:
       - bin/test.ts
       - bin/test_consumer.ts
       - bin/test_built_exports.ts
+      - bin/pg.sh
       - 'bin/helpers/consumer_*.ts'
+      - 'tests/fixtures/release_consumer/**'
       - .github/workflows/compat.yml
 
 permissions:

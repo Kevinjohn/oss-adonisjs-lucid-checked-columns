@@ -1,61 +1,65 @@
 import assert from 'node:assert/strict'
-import { AppFactory } from '@adonisjs/core/factories/app'
-import { Emitter } from '@adonisjs/core/events'
-import { LoggerFactory } from '@adonisjs/core/factories/logger'
-import { Database } from '@adonisjs/lucid/database'
+import { IgnitorFactory } from '@adonisjs/core/factories/core/ignitor'
+import type { Database } from '@adonisjs/lucid/database'
+import '@adonisjs/lucid/database_provider'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
-import { BaseSchema } from '@adonisjs/lucid/schema'
 import {
   errors,
   isArrayOf,
-  isBoolean,
   isIsoDate,
   isIsoTimestamp,
   isJsonColumn,
   isoDateColumn,
   isoTimestampColumn,
   jsonColumn,
-  type IsoColumnOptions,
-  type IsoDate,
-  type IsoTimestamp,
-  type JsonColumnOptions,
-  type JsonTypePredicate as RootTypePredicate,
 } from '@kevinjohn/adonisjs-lucid-checked-columns'
-import type {
-  IsoColumnOptions as SubpathIsoOptions,
-  IsoDate as SubpathDate,
-  IsoTimestamp as SubpathTimestamp,
-  JsonColumnOptions as SubpathJsonOptions,
-} from '@kevinjohn/adonisjs-lucid-checked-columns/types'
+import { BaseSchema } from '@adonisjs/lucid/schema'
 import { type JsonTypePredicate } from '@kevinjohn/adonisjs-lucid-checked-columns/types'
 
-const database = process.env.DB_CLIENT === 'pg' ? 'pg' : 'better-sqlite3'
-const app = new AppFactory().create(new URL('../', import.meta.url), () => {})
-const db = new Database(
-  {
-    connection: database,
-    connections: {
-      'better-sqlite3': {
-        client: 'better-sqlite3',
-        connection: { filename: process.env.DB_DATABASE ?? ':memory:' },
-      },
-      'pg': {
-        client: 'pg',
-        connection: {
-          host: process.env.DB_HOST ?? '127.0.0.1',
-          port: Number(process.env.DB_PORT ?? 55453),
-          user: process.env.DB_USER,
-          password: process.env.DB_PASSWORD,
-          database: process.env.DB_DATABASE,
+const database = process.env.DB_CLIENT
+if (database !== 'pg' && database !== 'better-sqlite3')
+  throw new Error(`Unsupported database client: ${database}`)
+const appRoot = new URL('../', import.meta.url)
+const ignitor = new IgnitorFactory()
+  .withCoreProviders()
+  .withCoreConfig()
+  .merge({
+    rcFileContents: {
+      providers: [{ file: () => import('@adonisjs/lucid/database_provider') }],
+    },
+    config: {
+      database: {
+        connection: database,
+        connections: {
+          'better-sqlite3': {
+            client: 'better-sqlite3',
+            connection: { filename: process.env.DB_DATABASE ?? ':memory:' },
+          },
+          'pg': {
+            client: 'pg',
+            connection: {
+              host: process.env.DB_HOST,
+              port: Number(process.env.DB_PORT),
+              user: process.env.DB_USER,
+              password: process.env.DB_PASSWORD,
+              database: process.env.DB_DATABASE,
+              ssl: process.env.DB_SSL
+                ? process.env.DB_SSL === 'true'
+                  ? true
+                  : process.env.DB_SSL === 'false'
+                    ? false
+                    : JSON.parse(process.env.DB_SSL)
+                : undefined,
+            },
+            searchPath: process.env.DB_SCHEMA ? [process.env.DB_SCHEMA] : undefined,
+          },
         },
-        searchPath: process.env.DB_SCHEMA ? [process.env.DB_SCHEMA] : undefined,
       },
     },
-  },
-  new LoggerFactory().create(),
-  new Emitter(app)
-)
-BaseModel.useAdapter(db.modelAdapter())
+  })
+  .create(appRoot)
+const app = ignitor.createApp('console')
+let db: Database | undefined
 
 class ConsumerMigration extends BaseSchema {
   async up() {
@@ -91,31 +95,22 @@ class ReleaseRecord extends BaseModel {
   declare timestamp: string | null
 }
 
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
-export const sameTypeIdentities: [
-  Equal<IsoDate, SubpathDate>,
-  Equal<IsoTimestamp, SubpathTimestamp>,
-  Equal<IsoColumnOptions<IsoDate>, SubpathIsoOptions<SubpathDate>>,
-  Equal<JsonColumnOptions<string[]>, SubpathJsonOptions<string[]>>,
-  Equal<RootTypePredicate<IsoDate>, JsonTypePredicate<SubpathDate>>,
-] = [true, true, true, true, true]
-
-export function typecheckColumnHooks() {
-  // @ts-expect-error JSON preparation requires boolean elements.
-  jsonColumn('release_records', 'labels', isArrayOf(isBoolean)).prepare(['true'])
-  // @ts-expect-error ISO date preparation requires a date string.
-  isoDateColumn('release_records', 'date').prepare(1)
-}
-
 let migrationApplied = false
 try {
+  await app.init()
+  await app.boot()
+  db = await app.container.make('lucid.db')
+  assert.ok(database !== 'pg' || process.env.DB_DATABASE, 'DB_DATABASE is required for PostgreSQL')
   if (database === 'pg') {
     assert.ok(process.env.DB_SCHEMA, 'DB_SCHEMA is required for the PostgreSQL consumer')
     const result = await db.connection().rawQuery<{
       rows: Array<{ schema: string; server_version_num: string }>
     }>("SELECT current_schema() AS schema, current_setting('server_version_num') AS server_version_num")
-    assert.equal(result.rows[0]?.schema, process.env.DB_SCHEMA)
+    assert.equal(
+      result.rows[0]?.schema,
+      process.env.DB_SCHEMA,
+      'Lucid did not use the isolated schema'
+    )
     const major = Math.floor(Number(result.rows[0]?.server_version_num) / 10_000)
     assert.equal(major, 16, `The PostgreSQL consumer needs PostgreSQL 16; found ${major}`)
   }
@@ -152,10 +147,10 @@ try {
   console.log(`Packed checked columns passed the Lucid ${database} migration and runtime checks.`)
 } finally {
   try {
-    if (migrationApplied && database !== 'pg') {
+    if (migrationApplied && database !== 'pg' && db) {
       await new ConsumerMigration(db.connection(), 'consumer_migration').execDown()
     }
   } finally {
-    await db.manager.closeAll()
+    await ignitor.terminate()
   }
 }

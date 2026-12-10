@@ -1,55 +1,82 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, relative, sep } from 'node:path'
 
 const root = process.cwd()
-type PackageManifest = {
+const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
   name: string
-  exports: Record<string, string | { default: string; types?: string }>
+  version: string
+  exports: Record<string, string | Record<string, string>>
 }
-const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as PackageManifest
-const packageName = manifest.name
-const packed = JSON.parse(
-  execFileSync('pnpm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8' })
-) as { files: Array<{ path: string }> }
-const packedFiles = new Set(packed.files.map(({ path }) => path))
-const allowlisted = new Set(['package.json', 'README.md', 'LICENSE.md', 'CHANGELOG.md'])
-for (const path of packedFiles) {
-  assert.ok(allowlisted.has(path) || path.startsWith('build/'), `Unexpected packed file: ${path}`)
-}
-assert.ok(packedFiles.has('build/index.js'))
-assert.ok(packedFiles.has('build/src/types.js'))
-assert.ok(packedFiles.has('build/src/types.d.ts'))
+const archiveRoot = await mkdtemp(join(tmpdir(), 'checked-columns-archive-'))
+const expectedRootFiles = ['CHANGELOG.md', 'LICENSE.md', 'README.md', 'package.json']
 
-for (const [subpath, target] of Object.entries(manifest.exports)) {
-  const exportTarget = typeof target === 'string' ? target : target.default
-  const declarationTarget = typeof target === 'object' ? target.types : undefined
-  assert.ok(exportTarget.endsWith('.js'), `${subpath} must resolve to ESM`)
-  assert.ok(packedFiles.has(exportTarget.slice(2)), `${exportTarget} is missing from package`)
-  const exportStats = await stat(join(root, exportTarget))
-  assert.equal(exportStats.isFile(), true)
-  if (declarationTarget) {
-    assert.ok(declarationTarget.endsWith('.d.ts'))
-    assert.ok(packedFiles.has(declarationTarget.slice(2)), `${declarationTarget} is missing`)
-    const declarationStats = await stat(join(root, declarationTarget))
-    assert.equal(declarationStats.isFile(), true)
+async function filesUnder(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const path = join(directory, entry.name)
+      return entry.isDirectory() ? filesUnder(path) : [path]
+    })
+  )
+  return files.flat()
+}
+
+try {
+  execFileSync('pnpm', ['pack', '--pack-destination', archiveRoot], { cwd: root })
+  const archiveNames = await readdir(archiveRoot)
+  const archives = archiveNames.filter((name) => name.endsWith('.tgz'))
+  assert.equal(archives.length, 1, 'Expected exactly one packed archive')
+  const archive = join(archiveRoot, archives[0])
+  const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+    .map((path) => path.replace(/^package\//, ''))
+    .filter(Boolean)
+  const packedFiles = new Set(entries)
+  const buildFiles = await filesUnder(join(root, 'build'))
+  const expectedBuild = buildFiles
+    .filter((path) => !/^(?:bin|tests)[/\\]/.test(relative(join(root, 'build'), path)))
+    .map((path) => `build/${relative(join(root, 'build'), path).split(sep).join('/')}`)
+    .sort()
+  const expected = [...expectedRootFiles, ...expectedBuild].sort()
+  assert.deepEqual(
+    [...packedFiles].sort(),
+    expected,
+    'Archive inventory must match the package allowlist'
+  )
+  for (const path of expectedRootFiles) assert.ok(packedFiles.has(path), `Missing ${path}`)
+
+  const archiveManifest = JSON.parse(
+    execFileSync('tar', ['-xOzf', archive, 'package/package.json'], { encoding: 'utf8' })
+  ) as { name?: string; version?: string; exports?: typeof manifest.exports }
+  assert.equal(archiveManifest.name, manifest.name)
+  assert.equal(archiveManifest.version, manifest.version)
+  assert.deepEqual(archiveManifest.exports, manifest.exports)
+
+  for (const path of expectedBuild.filter((entry) => entry.endsWith('.js'))) {
+    assert.ok(
+      packedFiles.has(path.replace(/\.js$/, '.d.ts')),
+      `Missing declaration companion for ${path}`
+    )
   }
-  await import(`${packageName}${subpath === '.' ? '' : subpath.slice(1)}`)
+  assert.ok(packedFiles.has('build/index.js'))
+  assert.ok(packedFiles.has('build/index.d.ts'))
+  for (const [subpath, target] of Object.entries(manifest.exports)) {
+    const values = typeof target === 'string' ? [target] : Object.values(target)
+    for (const value of values) {
+      const file = value.replace(/^\.\//, '')
+      assert.ok(packedFiles.has(file), `${subpath} target ${value} is missing from archive`)
+      const targetStat = await stat(join(root, value))
+      assert.equal(targetStat.isFile(), true)
+    }
+  }
+  assert.ok(![...packedFiles].some((path) => /^(build\/bin|build\/tests)\//.test(path)))
+  console.log(
+    `Built archive ${manifest.name}@${manifest.version}: ${packedFiles.size} exact files passed.`
+  )
+} finally {
+  await rm(archiveRoot, { recursive: true, force: true })
 }
-
-for (const path of [
-  'build/index.js',
-  'build/index.d.ts',
-  'build/src/types.js',
-  'build/src/types.d.ts',
-]) {
-  assert.ok(packedFiles.has(path), `${path} is missing from package`)
-}
-assert.ok(![...packedFiles].some((path) => path.startsWith('build/bin/')))
-assert.ok(![...packedFiles].some((path) => path.startsWith('build/tests/')))
-await assert.rejects(import(`${packageName}/src/json_column`), {
-  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
-})
-assert.ok(!packedFiles.has('bin/test_consumer.ts'))
-console.log(`Built exports and ${packedFiles.size} packed files passed.`)

@@ -8,153 +8,270 @@ import {
   type Profile,
 } from './helpers/consumer_arguments.ts'
 import {
+  assertConsumerActive,
   consumerInterruptionExitCode,
+  installConsumerCliSignals,
   runConsumerCommand,
   sanitizeConsumerError,
 } from './helpers/consumer_harness.ts'
-import { startConsumerPostgres, stopConsumerPostgres } from './helpers/consumer_postgres.ts'
 import { withConsumerPostgresSchema } from './helpers/consumer_schema.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const packageName = '@kevinjohn/adonisjs-lucid-checked-columns'
 const fixture = join(root, 'tests/fixtures/release_consumer')
-const pnpmStore = runConsumerCommand('pnpm', ['store', 'path'], root).trim()
-const temporaryRoot = await mkdtemp(join(tmpdir(), 'checked-columns-consumer-'))
-const { profiles, databases } = parseConsumerArguments(process.argv.slice(2))
-const postgresNeeded = databases.includes('pg')
+const packageName = '@kevinjohn/adonisjs-lucid-checked-columns'
+const selectors = parseConsumerArguments(process.argv.slice(2))
+const needsPostgres = selectors.databases.includes('pg')
+const isExternal = process.env.CONSUMER_PG_EXTERNAL === '1'
+const isManaged = process.env.CONSUMER_PG_MANAGED === '1'
+const sourceManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as {
+  name: string
+  version: string
+  packageManager: string
+  peerDependencies: Record<string, string>
+  exports: Record<string, string | Record<string, string>>
+}
+const requiredFiles = [
+  'consumer.ts',
+  'model.ts',
+  'package.json',
+  'pnpm-workspace.yaml',
+  'tsconfig.json',
+]
 
-type ConsumerManifest = {
-  packageManager?: string
-  dependencies: Record<string, string>
-  devDependencies: Record<string, string>
+function exactFloor(range: string) {
+  const floor = range.split('||')[0]?.match(/\d+\.\d+\.\d+/)?.[0]
+  if (!floor) throw new Error(`Cannot determine a compatible peer floor from ${range}`)
+  return floor
 }
 
-function manifestForProfile(manifest: ConsumerManifest, profile: Profile) {
-  manifest.packageManager = 'pnpm@11.23.0'
-  if (profile === 'floor') {
-    manifest.dependencies['@adonisjs/core'] = '7.0.0'
-    manifest.dependencies['@adonisjs/lucid'] = '22.0.0'
-    manifest.dependencies.luxon = '3.4.4'
-    manifest.devDependencies.typescript = '5.9.3'
+function latestSelector(range: string) {
+  const alternatives = range.split('||').map((part) => part.trim())
+  return alternatives.at(-1) ?? range
+}
+
+function versionParts(value: string) {
+  const parsed = value.match(/^(\d+)\.(\d+)\.(\d+)/)
+  if (!parsed) throw new Error(`Unsupported semantic version: ${value}`)
+  return parsed.slice(1).map(Number)
+}
+
+function satisfiesPeer(version: string, range: string) {
+  const actual = versionParts(version)
+  return range.split('||').some((alternative) => {
+    const match = alternative.trim().match(/^[\^~]?([0-9]+\.[0-9]+\.[0-9]+)/)
+    if (!match) return false
+    const minimum = versionParts(match[1])
+    const atLeastMinimum =
+      actual.some((part, index) => {
+        for (let previous = 0; previous < index; previous++) {
+          if (actual[previous] !== minimum[previous]) return false
+        }
+        return part > minimum[index]
+      }) || actual.every((part, index) => part === minimum[index])
+    if (!atLeastMinimum) return false
+    const operator = alternative.trim()[0]
+    return operator !== '^' || actual[0] === minimum[0]
+  })
+}
+
+function cleanEnvironment(
+  base: NodeJS.ProcessEnv,
+  selected: Database,
+  pg: NodeJS.ProcessEnv = {},
+  keepExternalPostgresEnvironment = false
+) {
+  const environment = Object.fromEntries(
+    Object.entries(base).filter(
+      ([name]) =>
+        (keepExternalPostgresEnvironment || !name.startsWith('PG')) &&
+        !name.startsWith('DB_') &&
+        name !== 'NODE_OPTIONS' &&
+        name !== 'TS_EXEC_PWD' &&
+        name !== 'CONSUMER_PG_MANAGED'
+    )
+  ) as NodeJS.ProcessEnv
+  if (selected === 'pg') {
+    Object.assign(environment, {
+      DB_CLIENT: 'pg',
+      DB_HOST: pg.DB_HOST,
+      DB_PORT: pg.DB_PORT,
+      DB_USER: pg.DB_USER,
+      DB_PASSWORD: pg.DB_PASSWORD,
+      DB_DATABASE: pg.DB_DATABASE,
+    })
+    if (isExternal && base.DB_SSL) environment.DB_SSL = base.DB_SSL
   } else {
-    manifest.dependencies['@adonisjs/core'] = '^7.0.0'
-    manifest.dependencies['@adonisjs/lucid'] = '^22.0.0'
-    manifest.dependencies.luxon = '^3.0.0'
-    manifest.devDependencies.typescript = '^6.0.3'
+    Object.assign(environment, { DB_CLIENT: 'better-sqlite3', DB_DATABASE: ':memory:' })
   }
-  return manifest
+  return environment
 }
 
-async function installConsumer(archive: string, profile: Profile) {
-  const appRoot = join(temporaryRoot, profile)
-  await cp(fixture, appRoot, { recursive: true })
+function peerProfile(profile: Profile) {
+  const peers = sourceManifest.peerDependencies
+  const pinned: Record<string, string> = {}
+  for (const [name, range] of Object.entries(peers)) {
+    pinned[name] = profile === 'floor' ? exactFloor(range) : latestSelector(range)
+  }
+  // Lucid 22.0 requires Luxon 3.4.4 even though the package's declared peer starts at 3.0.
+  pinned.luxon = profile === 'floor' ? '3.4.4' : '^3.0.0'
+  return pinned
+}
+
+async function copyFixture(appRoot: string) {
+  await mkdir(appRoot, { recursive: true })
+  for (const file of requiredFiles) await cp(join(fixture, file), join(appRoot, file))
+}
+
+async function installConsumer(archive: string, appRoot: string, profile: Profile) {
+  await copyFixture(appRoot)
   const manifestPath = join(appRoot, 'package.json')
-  const manifest = manifestForProfile(
-    JSON.parse(await readFile(manifestPath, 'utf8')) as ConsumerManifest,
-    profile
-  )
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+    packageManager?: string
+    dependencies: Record<string, string>
+    devDependencies: Record<string, string>
+  }
+  const peers = peerProfile(profile)
+  manifest.packageManager = sourceManifest.packageManager
+  for (const name of ['@adonisjs/core', '@adonisjs/lucid', 'luxon']) {
+    manifest.dependencies[name] = peers[name]
+  }
+  manifest.devDependencies.typescript = peers.typescript
   manifest.dependencies[packageName] = `file:${archive}`
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 
-  const packageVersion = runConsumerCommand('pnpm', ['--version'], appRoot).trim()
-  if (packageVersion !== '11.23.0')
-    throw new Error(`Expected pnpm 11.23.0, found ${packageVersion}`)
-  await rm(join(appRoot, 'pnpm-lock.yaml'), { force: true })
-  runConsumerCommand('pnpm', ['install', '--no-frozen-lockfile'], appRoot, {
-    ...process.env,
-    npm_config_store_dir: pnpmStore,
-  })
+  const packageManagerVersion = sourceManifest.packageManager.split('@').at(-1)
+  const pnpmVersionOutput = await runConsumerCommand('pnpm', ['--version'], appRoot)
+  const pnpmVersion = pnpmVersionOutput.trim()
+  if (pnpmVersion !== packageManagerVersion) {
+    throw new Error(`Expected pnpm ${packageManagerVersion}; installed ${pnpmVersion}`)
+  }
+  const installerEnvironment = cleanEnvironment(process.env, 'sqlite')
+  await runConsumerCommand(
+    'pnpm',
+    ['install', '--no-frozen-lockfile'],
+    appRoot,
+    installerEnvironment
+  )
+
   const installedManifest = JSON.parse(
     await readFile(join(appRoot, 'node_modules', packageName, 'package.json'), 'utf8')
-  ) as { name?: string }
-  if (installedManifest.name !== packageName)
-    throw new Error('Packed package metadata did not install')
-  runConsumerCommand(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      `for (const path of ['${packageName}', '${packageName}/types']) await import(path); try { await import('${packageName}/src/json_column'); throw new Error('internal path resolved') } catch (error) { if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error }`,
-    ],
-    appRoot
-  )
-  runConsumerCommand(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      "try { import.meta.resolve('@adonisjs/assembler'); throw new Error('The consumer unexpectedly installed @adonisjs/assembler') } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error }",
-    ],
-    appRoot
-  )
-  runConsumerCommand('pnpm', ['smoke'], appRoot)
-
-  const versions = Object.fromEntries(
-    await Promise.all(
-      ['@adonisjs/core', '@adonisjs/lucid', 'typescript'].map(async (name) => {
-        const installed = JSON.parse(
-          await readFile(join(appRoot, 'node_modules', name, 'package.json'), 'utf8')
-        ) as { version: string }
-        return [name, installed.version] as const
-      })
-    )
-  )
-  if (
-    profile === 'floor' &&
-    (versions['@adonisjs/core'] !== '7.0.0' ||
-      versions['@adonisjs/lucid'] !== '22.0.0' ||
-      versions.typescript !== '5.9.3')
-  ) {
-    throw new Error(`Peer floor was not installed: ${JSON.stringify(versions)}`)
+  ) as {
+    name?: string
+    version?: string
+    exports?: Record<string, string | Record<string, string>>
   }
-  console.log(`Consumer peers (${profile}): ${JSON.stringify(versions)}`)
-  return appRoot
+  if (
+    installedManifest.name !== sourceManifest.name ||
+    installedManifest.version !== sourceManifest.version ||
+    JSON.stringify(installedManifest.exports) !== JSON.stringify(sourceManifest.exports)
+  ) {
+    throw new Error(
+      `Installed candidate metadata mismatch: ${installedManifest.name}@${installedManifest.version}`
+    )
+  }
+  const exportsPath = join(appRoot, 'exports_check.mjs')
+  const exportsSource = `import assert from 'node:assert/strict';\nconst name=${JSON.stringify(packageName)};\nconst exportsMap=${JSON.stringify(installedManifest.exports)};\nfor (const key of Object.keys(exportsMap ?? {})) { const suffix=key==='.'?'':key.slice(1); await import(name+suffix); }\nassert.throws(() => import.meta.resolve(name+'/build/index.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });\nassert.throws(() => import.meta.resolve('@adonisjs/assembler'), { code: 'ERR_MODULE_NOT_FOUND' });\n`
+  await writeFile(exportsPath, exportsSource)
+  await runConsumerCommand(process.execPath, [exportsPath], appRoot, installerEnvironment)
+
+  await runConsumerCommand('pnpm', ['exec', 'tsc'], appRoot, installerEnvironment)
+  const actualVersions: Record<string, string> = {}
+  for (const name of ['@adonisjs/core', '@adonisjs/lucid', 'luxon', 'typescript']) {
+    const installed = JSON.parse(
+      await readFile(join(appRoot, 'node_modules', name, 'package.json'), 'utf8')
+    ) as { version: string }
+    actualVersions[name] = installed.version
+    if (profile === 'floor' && installed.version !== exactFloor(peers[name] ?? '')) {
+      throw new Error(`Expected ${name} floor ${peers[name]}, installed ${installed.version}`)
+    }
+    if (profile === 'latest' && peers[name] && !satisfiesPeer(installed.version, peers[name])) {
+      throw new Error(`Installed ${name}@${installed.version} does not satisfy ${peers[name]}`)
+    }
+  }
+  const candidateContextPath = join(appRoot, 'candidate_context_check.mjs')
+  const candidateContextSource = `import assert from 'node:assert/strict';\nimport { readFileSync, realpathSync } from 'node:fs';\nimport { dirname, join } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst candidateName=${JSON.stringify(packageName)};\nconst expected=${JSON.stringify(actualVersions)};\nconst candidateRoot=realpathSync(join(${JSON.stringify(appRoot)}, 'node_modules', candidateName));\nconst candidateManifest=JSON.parse(readFileSync(join(candidateRoot, 'package.json'), 'utf8'));\nassert.equal(candidateManifest.name, candidateName);\nassert.equal(candidateManifest.version, ${JSON.stringify(sourceManifest.version)});\nconst importer=pathToFileURL(join(candidateRoot, 'package.json')).href;\nfunction readPackageVersion(url, name) { let directory=dirname(fileURLToPath(url)); while (true) { try { const manifest=JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')); if (manifest.name===name) return manifest.version; } catch {} const parent=dirname(directory); if (parent===directory) throw new Error('Could not locate installed manifest for '+name); directory=parent; } }\nfor (const name of ['@adonisjs/core','@adonisjs/lucid','typescript']) { const resolved=import.meta.resolve(name, importer); assert.equal(readPackageVersion(resolved,name), expected[name], 'Candidate peer resolution mismatch for '+name); }\nassert.throws(() => import.meta.resolve('@adonisjs/assembler', importer), { code: 'ERR_MODULE_NOT_FOUND' });\n`
+  await writeFile(candidateContextPath, candidateContextSource)
+  await runConsumerCommand(
+    process.execPath,
+    ['--experimental-import-meta-resolve', candidateContextPath],
+    appRoot,
+    installerEnvironment
+  )
+  const lucidManifest = JSON.parse(
+    await readFile(join(appRoot, 'node_modules', '@adonisjs/lucid', 'package.json'), 'utf8')
+  ) as { peerDependencies?: Record<string, string> }
+  const luxonRange = lucidManifest.peerDependencies?.luxon
+  if (!luxonRange || !satisfiesPeer(actualVersions.luxon, luxonRange)) {
+    throw new Error(
+      `Installed Luxon ${actualVersions.luxon} does not satisfy Lucid's ${luxonRange ?? 'missing'} peer range`
+    )
+  }
+  console.log(`Consumer peers (${profile}): ${JSON.stringify(actualVersions)}`)
+  return cleanEnvironment(process.env, 'sqlite')
 }
 
-async function runDatabase(appRoot: string, selected: Database, pgEnvironment: NodeJS.ProcessEnv) {
-  const appEnvironment: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...(selected === 'pg' ? pgEnvironment : {}),
-    DB_CLIENT: selected === 'pg' ? 'pg' : 'better-sqlite3',
-    DB_DATABASE: selected === 'sqlite' ? ':memory:' : pgEnvironment.DB_DATABASE,
-  }
-  await withConsumerPostgresSchema(appEnvironment, async (environment) => {
-    runConsumerCommand(process.execPath, ['build/consumer.js'], appRoot, environment)
+async function runDatabase(appRoot: string, selected: Database) {
+  const environment = cleanEnvironment(process.env, selected, process.env, isExternal)
+  await withConsumerPostgresSchema(environment, async (isolatedEnvironment) => {
+    await runConsumerCommand(process.execPath, ['build/consumer.js'], appRoot, isolatedEnvironment)
   })
 }
 
-let pgEnvironment: NodeJS.ProcessEnv = {}
-let archive = ''
+installConsumerCliSignals()
+let temporaryRoot = ''
+let failure: unknown
 try {
-  runConsumerCommand('pnpm', ['build'], root)
-  const packRoot = join(temporaryRoot, 'package')
-  await mkdir(packRoot)
-  runConsumerCommand('pnpm', ['pack', '--pack-destination', packRoot], root)
-  const archiveEntries = await readdir(packRoot)
-  if (archiveEntries.length !== 1 || !archiveEntries[0].endsWith('.tgz')) {
-    throw new Error(`Expected one package archive; found ${archiveEntries.length}`)
-  }
-  archive = join(packRoot, archiveEntries[0])
-  if (postgresNeeded) pgEnvironment = await startConsumerPostgres()
-
-  for (const profile of profiles) {
-    const appRoot = await installConsumer(archive, profile)
-    for (const selected of databases) {
-      await runDatabase(appRoot, selected, pgEnvironment)
-      console.log(`Installed consumer passed (${profile}, ${selected})`)
+  if (needsPostgres && !isExternal && !isManaged) {
+    const launcherEnvironment = cleanEnvironment(process.env, 'sqlite')
+    for (const selector of ['DB_CONTAINER', 'DB_PORT']) {
+      if (process.env[selector]) launcherEnvironment[selector] = process.env[selector]
+    }
+    await runConsumerCommand(
+      'bash',
+      ['bin/pg.sh', 'consumer', ...process.argv.slice(2)],
+      root,
+      launcherEnvironment
+    )
+  } else {
+    if (needsPostgres && isExternal && !process.env.DB_DATABASE) {
+      throw new Error('External PostgreSQL consumer runs require an explicit DB_DATABASE')
+    }
+    assertConsumerActive()
+    temporaryRoot = await mkdtemp(join(tmpdir(), 'checked-columns-consumer-'))
+    await runConsumerCommand('pnpm', ['build'], root)
+    const packRoot = join(temporaryRoot, 'package')
+    await mkdir(packRoot)
+    await runConsumerCommand('pnpm', ['pack', '--pack-destination', packRoot], root)
+    const archiveEntries = await readdir(packRoot)
+    if (archiveEntries.length !== 1 || !archiveEntries[0].endsWith('.tgz')) {
+      throw new Error(`Expected one package archive; found ${archiveEntries.length}`)
+    }
+    const archive = join(packRoot, archiveEntries[0])
+    for (const profile of selectors.profiles) {
+      assertConsumerActive()
+      const appRoot = join(temporaryRoot, profile)
+      await installConsumer(archive, appRoot, profile)
+      for (const selected of selectors.databases) {
+        await runDatabase(appRoot, selected)
+        console.log(`Installed consumer passed (${profile}, ${selected})`)
+      }
     }
   }
 } catch (error) {
-  console.error(`Consumer gate failed: ${sanitizeConsumerError(error)}`)
-  process.exitCode = 1
+  failure = error
 } finally {
-  try {
-    stopConsumerPostgres()
-  } catch (error) {
-    console.error(`Consumer cleanup failed: ${sanitizeConsumerError(error)}`)
-    process.exitCode = 1
+  if (temporaryRoot) {
+    try {
+      await rm(temporaryRoot, { recursive: true, force: true })
+    } catch (error) {
+      failure = failure
+        ? new AggregateError([failure, error], 'Consumer temporary directory cleanup failed')
+        : error
+    }
   }
-  await rm(temporaryRoot, { recursive: true, force: true })
 }
-
+if (failure) {
+  console.error(`Consumer gate failed: ${sanitizeConsumerError(failure)}`)
+  process.exitCode = 1
+}
 process.exitCode = consumerInterruptionExitCode() ?? process.exitCode

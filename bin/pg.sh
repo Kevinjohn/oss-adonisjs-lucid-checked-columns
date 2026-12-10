@@ -13,7 +13,7 @@ recovery_id=''
 
 fail() { echo "$*" >&2; exit 1; }
 
-usage() { fail 'Usage: pg.sh {start|stop [--invocation ID]|test [arguments]}'; }
+usage() { fail 'Usage: pg.sh {start|stop [--invocation ID]|test [arguments]|consumer [arguments]}'; }
 case "$command" in
   start) [ "$#" -eq 1 ] || usage ;;
   stop)
@@ -22,7 +22,7 @@ case "$command" in
       recovery_id="$3"
     fi
     ;;
-  test) shift ;;
+  test|consumer) shift ;;
   *) usage ;;
 esac
 if ! [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
@@ -37,6 +37,13 @@ scratch=''
 create_started=false
 pending_status=''
 changing_child=false
+database_user=package_test
+database_password=package_test
+if [ "$command" = consumer ]; then
+  random_id="$(od -An -N12 -tx1 /dev/urandom | tr -d '[:space:]')"
+  database_user="consumer_$random_id"
+  database_password="$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')"
+fi
 
 group_is_live() {
   kill -0 -- "-$1" 2>/dev/null
@@ -209,7 +216,7 @@ create_timeout=60
 run_bounded "$create_timeout" docker container create --pull=never --name "$name" \
   --label "$owner_label=$root" --label "$invocation_label=$invocation_id" \
   --label "$mode_label=$command" --publish "127.0.0.1:$port:5432" \
-  --env POSTGRES_USER=package_test --env POSTGRES_PASSWORD=package_test \
+  --env "POSTGRES_USER=$database_user" --env "POSTGRES_PASSWORD=$database_password" \
   --env POSTGRES_DB=package_test postgres:16 >"$scratch/created" || create_status=$?
 if IFS= read -r candidate <"$scratch/created"; then
   case "$candidate" in
@@ -229,7 +236,7 @@ run_bounded 10 docker container start "$container" >/dev/null
 ready=false
 ready_deadline=$((SECONDS + 30))
 while (( SECONDS < ready_deadline )); do
-  if run_bounded 3 docker exec "$container" pg_isready -q -h 127.0.0.1 -t 1 -U package_test -d package_test; then
+  if run_bounded 3 docker exec "$container" pg_isready -q -h 127.0.0.1 -t 1 -U "$database_user" -d package_test; then
     ready=true
     break
   fi
@@ -251,9 +258,14 @@ fi
 # Managed tests use only the connection settings of their container.
 for variable in $(compgen -v PG); do unset "$variable"; done
 export DB_CLIENT=pg DB_HOST=127.0.0.1 DB_PORT="$port"
-export DB_USER=package_test DB_PASSWORD=package_test DB_DATABASE=package_test
+export DB_USER="$database_user" DB_PASSWORD="$database_password" DB_DATABASE=package_test
 result=0
-start_child pnpm test "$@"
+if [ "$command" = consumer ]; then
+  export CONSUMER_PG_MANAGED=1
+  start_child pnpm test:consumer "$@"
+else
+  start_child pnpm test "$@"
+fi
 if wait_for_child; then :; else result=$?; fi
 # Cleanup still owns the group if the launcher exits before its descendants.
 exit "$result"
