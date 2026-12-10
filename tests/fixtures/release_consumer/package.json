@@ -10,7 +10,8 @@
     "@adonisjs/lucid": "^22.4.2",
     "@kevinjohn/adonisjs-lucid-checked-columns": "file:./candidate.tgz",
     "better-sqlite3": "^13.0.3",
-    "luxon": "^3.0.0"
+    "luxon": "^3.0.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/luxon": "^3.0.0",

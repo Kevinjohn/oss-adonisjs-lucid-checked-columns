@@ -34,6 +34,7 @@ jobs:
           disable_search: true
           fail_ci_if_error: false
       - run: pnpm build
+      - run: pnpm test:built-exports
 
   postgres:
     runs-on: ubuntu-latest

@@ -8,5 +8,5 @@
     "verbatimModuleSyntax": true,
     "outDir": "./build"
   },
-  "include": ["model.ts"]
+  "include": ["consumer.ts", "model.ts"]
 }

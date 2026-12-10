@@ -22,17 +22,25 @@ pnpm quick:test
 
 Run the repository scripts, not the bare tools. They carry the flags used by CI.
 
-| Script                             | What it does                                              |
-| ---------------------------------- | --------------------------------------------------------- |
-| `pnpm format:check`                | Checks formatting on repository files                     |
-| `pnpm lint`                        | Runs ESLint with the AdonisJS config (`--max-warnings 0`) |
-| `pnpm typecheck`                   | Runs TypeScript without emitting                          |
-| `pnpm quick:test`                  | Runs the Japa test suite                                  |
-| `pnpm test`                        | Runs `pnpm lint` and `pnpm quick:test` with 100% coverage |
-| `pnpm test:pg`                     | Runs the suite with a temporary PostgreSQL 16 container   |
-| `pnpm pg:start` and `pnpm pg:stop` | Start or stop the local PostgreSQL test container         |
-| `pnpm build`                       | Compiles to `build/` and emits declarations               |
-| `pnpm release`                     | Runs the release readiness gate (`bin/release_check.sh`)  |
+| Script                             | What it does                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm format:check`                | Checks formatting on repository files                                   |
+| `pnpm lint`                        | Runs ESLint with the AdonisJS config (`--max-warnings 0`)               |
+| `pnpm typecheck`                   | Runs TypeScript without emitting                                        |
+| `pnpm quick:test`                  | Runs the Japa test suite                                                |
+| `pnpm test`                        | Runs `pnpm lint` and `pnpm quick:test` with 100% coverage               |
+| `pnpm test:pg`                     | Runs the suite with a temporary PostgreSQL 16 container                 |
+| `pnpm pg:start` and `pnpm pg:stop` | Start or stop the local PostgreSQL test container                       |
+| `pnpm build`                       | Compiles to `build/` and emits declarations                             |
+| `pnpm test:built-exports`          | Builds and checks ESM exports, declarations and package contents        |
+| `pnpm test:consumer`               | Tests a packed install against peer floors/latest and SQLite/PostgreSQL |
+| `pnpm release`                     | Runs the release readiness gate (`bin/release_check.sh`)                |
+
+`pnpm test:consumer` accepts `--profile=floor|latest|all` and
+`--database=sqlite|pg|all`; both default to `all`. PostgreSQL runs use a local
+`checked-columns-consumer-pg16` container on `127.0.0.1:55453`, with temporary credentials.
+Override `DB_CONTAINER` and `DB_PORT` for a concurrent local run. Set `CONSUMER_PG_EXTERNAL=1` and
+the `DB_*` connection variables when a CI job or existing server provides PostgreSQL.
 
 See [running database tests](README.md#running-database-tests) for parallel runs, local servers and
 cleanup after interruption.
