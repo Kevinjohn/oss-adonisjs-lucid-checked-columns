@@ -179,7 +179,12 @@ if [ "$command" = stop ]; then
     remove_owned_containers --filter "name=^/${name//./[.]}$" \
       --filter "label=$mode_label=start" || stopped=$?
   fi
-  if [ "$stopped" -eq 2 ]; then exit 0; fi
+  if [ "$stopped" -eq 2 ]; then
+    if [ -n "$recovery_id" ]; then
+      fail "No container is visible for PostgreSQL invocation $recovery_id. Retry if Docker is still creating it."
+    fi
+    exit 0
+  fi
   exit "$stopped"
 fi
 

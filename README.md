@@ -176,7 +176,8 @@ Use `pnpm pg:start` and `pnpm pg:stop` with the same settings to manage a local 
 across runs, and run `DB_CLIENT=pg pnpm test` while it is running. To use your own test server,
 set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` as needed. If an interrupted
 run reports an unresolved container, run the printed `pnpm pg:stop --invocation ID` command from
-the same checkout after Docker responds. The command targets only that invocation's container.
+the same checkout. The command targets only that invocation's container. If Docker is still
+creating it, retry when the container is visible. An empty lookup does not confirm removal.
 
 ## Where to go next
 

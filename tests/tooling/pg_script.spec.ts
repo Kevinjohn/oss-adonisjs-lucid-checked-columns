@@ -490,6 +490,15 @@ test('reports recovery for a container that becomes visible after in-flight canc
   assert.include(stopped.text, `pnpm pg:stop --invocation ${invocation}`)
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
 
+  const earlyRecovery = await collectExit(
+    await readChildOutput(launch(fixture, ['stop', '--invocation', invocation]))
+  )
+  assert.equal(earlyRecovery.code, 1, earlyRecovery.text)
+  assert.include(
+    earlyRecovery.text,
+    `No container is visible for PostgreSQL invocation ${invocation}`
+  )
+
   await writeFile(fixture.created, `${containerId}\n`)
   const recovered = await collectExit(
     await readChildOutput(launch(fixture, ['stop', '--invocation', invocation]))
