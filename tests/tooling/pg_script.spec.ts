@@ -25,7 +25,12 @@ type Fixture = {
 
 async function makeFixture(
   registerCleanup: (callback: () => Promise<void>) => void,
-  options: { waitForCreate?: boolean; failCreate?: boolean; testSignalsParent?: boolean } = {}
+  options: {
+    waitForCreate?: boolean
+    failCreate?: boolean
+    testSignalsParent?: boolean
+    testLeavesDescendant?: boolean
+  } = {}
 ): Promise<Fixture> {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'checked-columns-pg-script-'))
   const bin = path.join(directory, 'bin')
@@ -104,6 +109,21 @@ async function makeFixture(
   const pnpmScript = [
     '#!/usr/bin/env bash',
     'set -eu',
+    'if [[ "${MOCK_TEST_LEAVES_DESCENDANT:-0}" == 1 ]]; then',
+    '  (',
+    '    trap \'touch "$MOCK_TEST_TERMINATED"; exit 0\' TERM',
+    '    touch "$MOCK_TEST_STARTED"',
+    '    for ((attempt=0; attempt<250; attempt++)); do',
+    '      [[ ! -e "$MOCK_RELEASE_TEST" ]] || exit 24',
+    '      sleep 0.02',
+    '    done',
+    '  ) </dev/null >/dev/null 2>&1 &',
+    '  for ((attempt=0; attempt<250; attempt++)); do',
+    '    [[ ! -e "$MOCK_TEST_STARTED" ]] || exit 0',
+    '    sleep 0.02',
+    '  done',
+    '  exit 24',
+    'fi',
     'touch "$MOCK_TEST_STARTED"',
     'if [[ "${MOCK_TEST_SIGNALS_PARENT:-0}" == 1 ]]; then',
     '  trap \'touch "$MOCK_TEST_TERMINATED"; exit 0\' TERM',
@@ -134,6 +154,7 @@ async function makeFixture(
     MOCK_WAIT_FOR_CREATE: options.waitForCreate ? '1' : '0',
     MOCK_FAIL_CREATE: options.failCreate ? '1' : '0',
     MOCK_TEST_SIGNALS_PARENT: options.testSignalsParent ? '1' : '0',
+    MOCK_TEST_LEAVES_DESCENDANT: options.testLeavesDescendant ? '1' : '0',
   }
   return fixture
 }
@@ -202,4 +223,12 @@ test('registers the test process before handling an immediate signal', async ({
   await waitForFile(fixture.testTerminated)
   assert.match(dockerLog, /container rm -fv fixture-container/)
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+})
+
+test('stops a test descendant after the launcher has exited', async ({ cleanup, assert }) => {
+  const fixture = await makeFixture(cleanup, { testLeavesDescendant: true })
+  const result = await collectExit(await readChildOutput(launch(fixture)))
+  assert.equal(result.code, 0, result.text)
+  assert.equal(await readFile(fixture.testTerminated, 'utf8'), '')
+  assert.match(await readFile(fixture.dockerLog, 'utf8'), /container rm -fv fixture-container/)
 })

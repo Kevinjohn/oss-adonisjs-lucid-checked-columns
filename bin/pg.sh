@@ -139,5 +139,5 @@ child=$!
 launching_child=false
 if [ -n "$pending_signal" ]; then exit "$(signal_status "$pending_signal")"; fi
 if wait "$child"; then result=0; else result=$?; fi
-child=''
+# Cleanup still owns the group if the launcher exits before its descendants.
 exit "$result"

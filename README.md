@@ -106,8 +106,10 @@ sending diagnostics to logs or error monitoring.
 ## PostgreSQL
 
 Use `table.text(...)` when the checked JSON value can be a string or when its accepted top-level
-JSON types vary. PostgreSQL `table.json(...)` and `table.jsonb(...)` are safe when the database
-enforces the top-level type accepted by the predicate. The `pg` driver decodes native JSON before
+JSON types vary. Use PostgreSQL `table.json(...)` or `table.jsonb(...)` only when the database
+enforces the accepted top-level type and the predicate accepts values that the chosen column can
+store. For example, `jsonb` rejects strings containing U+0000, including nested strings.
+The `pg` driver decodes native JSON before
 Lucid runs the predicate: a JSON string can look like JSON text to the hook, and JSON `null` looks
 like SQL `NULL` (which the hook allows). For an array-only predicate, constrain the column in the
 database; SQL `NULL` remains allowed:
