@@ -1,13 +1,14 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from '@japa/runner'
-import { collectExit, isAlive, readChildOutput, waitForFile } from './child_process.ts'
+import { collectExit, isAlive, readChildOutput, waitForFile, waitForPid } from './child_process.ts'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runnerPath = path.join(repoRoot, 'bin/pg.sh')
+const containerId = '0123456789abcdef0123456789abcdef'
 
 type Fixture = {
   directory: string
@@ -26,6 +27,9 @@ type Fixture = {
   testStarted: string
   testTerminated: string
   releaseTest: string
+  blocked: string
+  releaseBlocked: string
+  invocation: string
   env: NodeJS.ProcessEnv
   child?: ChildProcess
 }
@@ -41,6 +45,9 @@ async function makeFixture(
     accelerateCreateTimeout?: boolean
     failPull?: boolean
     emptyCreateId?: boolean
+    publishCreate?: boolean
+    block?: 'inspect' | 'start' | 'ready' | 'remove' | 'list'
+    endpoint?: string
   } = {}
 ): Promise<Fixture> {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'checked-columns-pg-script-'))
@@ -63,20 +70,20 @@ async function makeFixture(
     testStarted: path.join(directory, 'test-started'),
     testTerminated: path.join(directory, 'test-terminated'),
     releaseTest: path.join(directory, 'release-test'),
+    blocked: path.join(directory, 'docker-blocked'),
+    releaseBlocked: path.join(directory, 'release-docker'),
+    invocation: path.join(directory, 'invocation-value'),
     env: {},
   }
   registerCleanup(async () => {
     await writeFile(fixture.releaseCreate, '')
     await writeFile(fixture.releasePull, '')
     await writeFile(fixture.releaseTest, '')
+    await writeFile(fixture.releaseBlocked, '')
     const child = fixture.child
     if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
-      try {
-        process.kill(-child.pid, 'SIGKILL')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
-      }
+      child.kill('SIGTERM')
       await closed
     }
     child?.stdout?.destroy()
@@ -88,55 +95,86 @@ async function makeFixture(
     '#!/usr/bin/env bash',
     'set -eu',
     'printf \'%s\\n\' "$*" >> "$MOCK_DOCKER_LOG"',
+    'wait_for_file() {',
+    '  local deadline=$((SECONDS + 10))',
+    '  until [[ -e "$1" ]]; do',
+    '    ((SECONDS < deadline)) || exit 98',
+    '    sleep 0.02',
+    '  done',
+    '}',
+    'pause_if_requested() {',
+    '  if [[ "$MOCK_BLOCK" == "$1" ]]; then',
+    '    touch "$MOCK_BLOCKED"',
+    '    wait_for_file "$MOCK_RELEASE_BLOCKED"',
+    '  fi',
+    '}',
+    'if [[ "$1 $2" == "context inspect" ]]; then echo "$MOCK_ENDPOINT"; exit 0; fi',
     'if [[ "$1 $2" == "image inspect" ]]; then',
-    '  if [[ "${MOCK_IMAGE_PRESENT:-1}" == 1 ]]; then exit 0; else exit 1; fi',
+    '  pause_if_requested inspect',
+    '  if [[ "${MOCK_IMAGE_PRESENT:-1}" == 1 ]]; then exit 0; fi',
+    '  echo "image inspect failed" >&2',
+    '  exit 1',
     'fi',
     'if [[ "$1 $2" == "image pull" ]]; then',
-    '  printf \'%s\\n\' "$$" > "$MOCK_PULL_PID"',
-    '  touch "$MOCK_PULL_STARTED"',
     '  if [[ "${MOCK_FAIL_PULL:-0}" == 1 ]]; then echo "pull failed" >&2; exit 37; fi',
     '  trap \'touch "$MOCK_PULL_TERMINATED"; exit 0\' TERM',
-    '  until [[ -e "$MOCK_RELEASE_PULL" ]]; do sleep 0.02; done',
+    '  printf \'%s\\n\' "$$" > "$MOCK_PULL_PID"',
+    '  touch "$MOCK_PULL_STARTED"',
+    '  wait_for_file "$MOCK_RELEASE_PULL"',
     '  exit 0',
     'fi',
     'if [[ "$1 $2" == "container create" ]]; then',
     '  while (($#)); do',
-    '    if [[ "$1" == --label && "$2" == "$MOCK_INVOCATION_LABEL="* ]]; then',
-    '      printf \'%s\\n\' "${2##*=}" > "$MOCK_INVOCATION_VALUE"',
-    '    fi',
+    '    case "$1 ${2:-}" in',
+    '      "--label $MOCK_INVOCATION_LABEL="*) printf \'%s\\n\' "${2#*=}" > "$MOCK_INVOCATION_VALUE" ;;',
+    '      "--label $MOCK_OWNER_LABEL="*) printf \'%s\\n\' "$2" > "$MOCK_OWNER_VALUE" ;;',
+    '      "--label $MOCK_MODE_LABEL="*) printf \'%s\\n\' "$2" > "$MOCK_MODE_VALUE" ;;',
+    '      "--name "*) printf \'%s\\n\' "$2" > "$MOCK_NAME_VALUE" ;;',
+    '    esac',
     '    shift',
     '  done',
-    '  touch "$MOCK_CREATE_STARTED"',
+    '  trap \'touch "$MOCK_CREATE_TERMINATED"; exit 0\' TERM',
     '  printf \'%s\\n\' "$$" > "$MOCK_CREATE_PID"',
-    '  printf \'%s\\n\' 0123456789abcdef0123456789abcdef > "$MOCK_CREATED"',
+    `  if [[ "$MOCK_PUBLISH_CREATE" == 1 ]]; then echo ${containerId} > "$MOCK_CREATED"; fi`,
+    '  touch "$MOCK_CREATE_STARTED"',
     '  if [[ "${MOCK_WAIT_FOR_CREATE:-0}" == 1 ]]; then',
-    '    trap \'touch "$MOCK_CREATE_TERMINATED"; exit 0\' TERM',
-    '    until [[ -e "$MOCK_RELEASE_CREATE" ]]; do sleep 0.02; done',
+    '    wait_for_file "$MOCK_RELEASE_CREATE"',
     '  fi',
     '  touch "$MOCK_CREATE_FINISHED"',
     '  if [[ "${MOCK_FAIL_CREATE:-0}" == 1 ]]; then echo "create failed" >&2; exit 23; fi',
     '  if [[ "${MOCK_EMPTY_CREATE_ID:-0}" == 1 ]]; then exit 0; fi',
-    "  printf '%s\\n' 0123456789abcdef0123456789abcdef",
+    `  echo ${containerId}`,
     '  exit 0',
     'fi',
-    'if [[ "$1 $2" == "container start" ]]; then exit 0; fi',
-    'if [[ "$1" == exec && "$*" == *pg_isready* ]]; then exit 0; fi',
+    'if [[ "$1 $2" == "container start" ]]; then pause_if_requested start; exit 0; fi',
+    'if [[ "$1" == exec && "$*" == *pg_isready* ]]; then pause_if_requested ready; exit 0; fi',
     'if [[ "$1" == exec && "$*" == *postgres* ]]; then echo version; exit 0; fi',
     'if [[ "$1 $2 $3" == "container ls -aq" ]]; then',
+    '  pause_if_requested list',
+    '  [[ -f "$MOCK_CREATED" ]] || exit 0',
+    '  owner=false invocation=false name=false mode=false',
     '  while (($#)); do',
-    '    if [[ "$1" == --filter && "$2" == label="$MOCK_INVOCATION_LABEL="* ]]; then',
-    '      expected="${2##*=}"',
-    '      break',
+    '    if [[ "$1" == --filter ]]; then',
+    '      case "$2" in',
+    '        label="$MOCK_OWNER_LABEL="*) [[ "$2" == "label=$(cat "$MOCK_OWNER_VALUE")" ]] || exit 0; owner=true ;;',
+    '        label="$MOCK_MODE_LABEL="*) [[ "$2" == "label=$(cat "$MOCK_MODE_VALUE")" ]] || exit 0; mode=true ;;',
+    '        label="$MOCK_INVOCATION_LABEL="*) [[ "$2" == "label=$MOCK_INVOCATION_LABEL=$(cat "$MOCK_INVOCATION_VALUE")" ]] || exit 0; invocation=true ;;',
+    '        name=*) [[ "/$(cat "$MOCK_NAME_VALUE")" =~ ${2#name=} ]] || exit 0; name=true ;;',
+    '      esac',
     '    fi',
     '    shift',
     '  done',
-    '  if [[ -f "$MOCK_CREATED" && -f "$MOCK_INVOCATION_VALUE" &&',
-    '        "$expected" == "$(cat "$MOCK_INVOCATION_VALUE")" ]]; then',
+    '  if "$owner" && { "$invocation" || { "$name" && "$mode"; }; }; then',
     '    cat "$MOCK_CREATED"',
     '  fi',
     '  exit 0',
     'fi',
-    'if [[ "$1 $2 $3" == "container rm -fv" ]]; then rm -f "$MOCK_CREATED"; exit 0; fi',
+    'if [[ "$1 $2 $3" == "container rm -fv" ]]; then',
+    '  pause_if_requested remove',
+    '  [[ "$4" == "$(cat "$MOCK_CREATED")" ]] || exit 99',
+    '  rm -f "$MOCK_CREATED"',
+    '  exit 0',
+    'fi',
     'exit 0',
   ].join('\n')
   await writeFile(path.join(bin, 'docker'), dockerScript, { mode: 0o755 })
@@ -171,16 +209,22 @@ async function makeFixture(
   ].join('\n')
   await writeFile(path.join(bin, 'pnpm'), pnpmScript, { mode: 0o755 })
   if (options.accelerateCreateTimeout) {
-    const systemSleep = execFileSync('which', ['sleep'], { encoding: 'utf8' }).trim()
     await writeFile(
-      path.join(bin, 'sleep'),
-      `#!/bin/sh\nif [ "$1" = 0.1 ]; then exit 0; fi\nexec ${systemSleep} "$@"\n`,
-      { mode: 0o755 }
+      path.join(bin, 'controlled-clock'),
+      [
+        'if [[ "$0" == */bin/pg.sh ]]; then',
+        '  set -T',
+        '  trap \'if [[ "$BASH_COMMAND" == "(( SECONDS >= deadline ))" && -f "$MOCK_CREATE_STARTED" ]] && (( deadline > SECONDS + 30 )); then',
+        '    SECONDS=$deadline',
+        "  fi' DEBUG",
+        'fi',
+      ].join('\n')
     )
   }
   await writeFile(fixture.dockerLog, '')
   fixture.env = {
     ...process.env,
+    BASH_ENV: options.accelerateCreateTimeout ? path.join(bin, 'controlled-clock') : '',
     PATH: `${bin}:${process.env.PATH}`,
     DB_CONTAINER: 'checked-columns-pg-script-fixture',
     DB_PORT: '55435',
@@ -196,7 +240,12 @@ async function makeFixture(
     MOCK_PULL_TERMINATED: fixture.pullTerminated,
     MOCK_RELEASE_PULL: fixture.releasePull,
     MOCK_INVOCATION_LABEL: 'org.kevinjohn.checked-columns.invocation',
-    MOCK_INVOCATION_VALUE: path.join(directory, 'invocation-value'),
+    MOCK_INVOCATION_VALUE: fixture.invocation,
+    MOCK_OWNER_LABEL: 'org.kevinjohn.checked-columns.worktree',
+    MOCK_MODE_LABEL: 'org.kevinjohn.checked-columns.mode',
+    MOCK_OWNER_VALUE: path.join(directory, 'owner-value'),
+    MOCK_MODE_VALUE: path.join(directory, 'mode-value'),
+    MOCK_NAME_VALUE: path.join(directory, 'name-value'),
     MOCK_TEST_STARTED: fixture.testStarted,
     MOCK_TEST_TERMINATED: fixture.testTerminated,
     MOCK_RELEASE_TEST: fixture.releaseTest,
@@ -207,14 +256,22 @@ async function makeFixture(
     MOCK_TEST_SIGNALS_PARENT: options.testSignalsParent ? '1' : '0',
     MOCK_TEST_LEAVES_DESCENDANT: options.testLeavesDescendant ? '1' : '0',
     MOCK_IMAGE_PRESENT: options.imagePresent === false ? '0' : '1',
+    MOCK_PUBLISH_CREATE: options.publishCreate === false ? '0' : '1',
+    MOCK_BLOCK: options.block ?? '',
+    MOCK_BLOCKED: fixture.blocked,
+    MOCK_RELEASE_BLOCKED: fixture.releaseBlocked,
+    MOCK_ENDPOINT: options.endpoint ?? 'unix:///var/run/docker.sock',
   }
   return fixture
 }
 
-function launch(fixture: Fixture, mode: 'start' | 'test' = 'test'): ChildProcess {
-  const child = spawn('bash', [runnerPath, mode], {
+function launch(fixture: Fixture, args = ['test'], suiteGroup = false): ChildProcess {
+  const command = suiteGroup
+    ? ['-c', 'bash "$@" & wait', 'test-suite', runnerPath, ...args]
+    : [runnerPath, ...args]
+  const child = spawn('bash', command, {
     cwd: repoRoot,
-    detached: true,
+    detached: suiteGroup,
     env: fixture.env,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -243,7 +300,7 @@ test('waits for interrupted container creation, then cleans up by its invocation
   const fixture = await makeFixture(cleanup, { waitForCreate: true, failCreate: true })
   const output = await readChildOutput(launch(fixture))
   await waitForFile(fixture.createStarted)
-  process.kill(-fixture.child!.pid!, 'SIGTERM')
+  fixture.child!.kill('SIGTERM')
   await writeFile(fixture.releaseCreate, '')
   const result = await collectExit(output)
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
@@ -257,11 +314,11 @@ test('cancels the tracked image pull when interrupted', async ({ cleanup, assert
   const fixture = await makeFixture(cleanup, { imagePresent: false })
   const output = await readChildOutput(launch(fixture))
   await waitForFile(fixture.pullStarted)
+  const pullPid = await waitForPid(fixture.pullPid, 5000, output.completion)
   fixture.child!.kill('SIGTERM')
   await waitForFile(fixture.pullTerminated)
   const result = await collectExit(output)
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
-  const pullPid = Number(await readFile(fixture.pullPid, 'utf8'))
   assert.equal(result.code, 143, result.text)
   assert.isFalse(await isAlive(pullPid))
   assert.match(dockerLog, /image inspect postgres:16/)
@@ -292,7 +349,7 @@ test('cancels a partial create and removes it by invocation label without extern
   const fixture = await makeFixture(cleanup, { waitForCreate: true })
   const output = await readChildOutput(launch(fixture))
   await waitForFile(fixture.createStarted)
-  const createPid = Number(await readFile(fixture.createPid, 'utf8'))
+  const createPid = await waitForPid(fixture.createPid, 5000, output.completion)
   fixture.child!.kill('SIGTERM')
   await waitForFile(fixture.createTerminated)
   const result = await collectExit(output)
@@ -315,7 +372,7 @@ test('bounds local container creation and removes a partial container', async ({
   })
   const output = await readChildOutput(launch(fixture))
   await waitForFile(fixture.createStarted)
-  const createPid = Number(await readFile(fixture.createPid, 'utf8'))
+  const createPid = await waitForPid(fixture.createPid)
   const result = await collectExit(output)
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
   assert.equal(result.code, 124, result.text)
@@ -330,6 +387,7 @@ test('preserves a failed image pull status and diagnostic', async ({ cleanup, as
   const result = await collectExit(await readChildOutput(launch(fixture)))
   assert.equal(result.code, 37, result.text)
   assert.include(result.text, 'pull failed')
+  assert.include(result.text, 'image inspect failed')
   assert.notInclude(await readFile(fixture.dockerLog, 'utf8'), 'container create')
 })
 
@@ -346,14 +404,127 @@ test('reports a successful create that returns no container ID and cleans by lab
   await assert.rejects(() => readFile(fixture.created), /ENOENT/)
 })
 
-test('keeps a successfully started manual PostgreSQL container', async ({ cleanup, assert }) => {
+test('stops only a manually started PostgreSQL container in this checkout', async ({
+  cleanup,
+  assert,
+}) => {
   const fixture = await makeFixture(cleanup)
-  const result = await collectExit(await readChildOutput(launch(fixture, 'start')))
+  const result = await collectExit(await readChildOutput(launch(fixture, ['start'])))
   const dockerLog = await readFile(fixture.dockerLog, 'utf8')
   assert.equal(result.code, 0, result.text)
   assert.match(dockerLog, /container create .*--label org\.kevinjohn\.checked-columns\.invocation=/)
   assert.notInclude(dockerLog, 'container rm -fv')
-  assert.equal(await readFile(fixture.created, 'utf8'), '0123456789abcdef0123456789abcdef\n')
+  assert.equal(await readFile(fixture.created, 'utf8'), `${containerId}\n`)
+
+  async function stop() {
+    const outcome = await collectExit(await readChildOutput(launch(fixture, ['stop'])))
+    assert.equal(outcome.code, 0, outcome.text)
+  }
+
+  const { DB_CONTAINER: name } = fixture.env
+  fixture.env.DB_CONTAINER = `${name}-other`
+  await stop()
+  fixture.env.DB_CONTAINER = name
+
+  const { MOCK_MODE_VALUE: mode, MOCK_OWNER_VALUE: owner } = fixture.env
+  const owned = await readFile(owner!, 'utf8')
+  const manual = await readFile(mode!, 'utf8')
+  await writeFile(owner!, `${owned}-foreign`)
+  await stop()
+  await writeFile(owner!, owned)
+  await writeFile(mode!, manual.replace('=start', '=test'))
+  await stop()
+  assert.notInclude(await readFile(fixture.dockerLog, 'utf8'), 'container rm -fv')
+  await writeFile(mode!, manual)
+
+  await stop()
+  await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+  assert.include(await readFile(fixture.dockerLog, 'utf8'), `container rm -fv ${containerId}`)
+  await stop()
+})
+
+test('reports recovery for a container that becomes visible after in-flight cancellation', async ({
+  cleanup,
+  assert,
+}) => {
+  const fixture = await makeFixture(cleanup, { waitForCreate: true, publishCreate: false })
+  const output = await readChildOutput(launch(fixture))
+  await waitForFile(fixture.createStarted)
+  fixture.child!.kill('SIGTERM')
+  const stopped = await collectExit(output)
+  const record = await readFile(fixture.invocation, 'utf8')
+  const invocation = record.trim()
+  assert.equal(stopped.code, 143, stopped.text)
+  assert.include(stopped.text, `pnpm pg:stop --invocation ${invocation}`)
+  await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+
+  await writeFile(fixture.created, `${containerId}\n`)
+  const recovered = await collectExit(
+    await readChildOutput(launch(fixture, ['stop', '--invocation', invocation]))
+  )
+  assert.equal(recovered.code, 0, recovered.text)
+  await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+})
+
+for (const block of ['inspect', 'start', 'ready'] as const) {
+  test(`cancels a stalled Docker ${block} call without releasing it`, async ({
+    cleanup,
+    assert,
+  }) => {
+    const fixture = await makeFixture(cleanup, { block })
+    const output = await readChildOutput(launch(fixture))
+    await waitForFile(fixture.blocked)
+    fixture.child!.kill('SIGTERM')
+    const result = await collectExit(output)
+    assert.equal(result.code, 143, result.text)
+    if (block !== 'inspect') {
+      assert.include(await readFile(fixture.dockerLog, 'utf8'), `container rm -fv ${containerId}`)
+    }
+    await assert.rejects(() => readFile(fixture.created), /ENOENT/)
+  })
+}
+
+for (const block of ['remove', 'list'] as const) {
+  test(`bounds a stalled cleanup ${block} and retains the original result`, async ({
+    cleanup,
+    assert,
+  }) => {
+    const fixture = await makeFixture(cleanup, { block, failCreate: block === 'list' })
+    const output = await readChildOutput(launch(fixture))
+    await waitForFile(fixture.blocked)
+    const result = await collectExit(output)
+    assert.equal(result.code, block === 'remove' ? 1 : 23, result.text)
+    assert.include(result.text, 'Timed out running docker container')
+    assert.include(result.text, 'pnpm pg:stop --invocation')
+  }).timeout(15000)
+}
+
+test('refuses a remote Docker context before touching a local database or container', async ({
+  cleanup,
+  assert,
+}) => {
+  const fixture = await makeFixture(cleanup, { endpoint: 'ssh://remote.example' })
+  const result = await collectExit(await readChildOutput(launch(fixture)))
+  assert.equal(result.code, 1, result.text)
+  assert.include(result.text, 'A local Docker socket is required')
+  assert.notInclude(await readFile(fixture.dockerLog, 'utf8'), 'container create')
+  await assert.rejects(() => readFile(fixture.testStarted), /ENOENT/)
+})
+
+test('cancels the launcher and pull when its enclosing suite group is interrupted', async ({
+  cleanup,
+  assert,
+}) => {
+  const fixture = await makeFixture(cleanup, { imagePresent: false })
+  const suite = launch(fixture, ['test'], true)
+  const output = await readChildOutput(suite)
+  await waitForFile(fixture.pullStarted)
+  const pullPid = await waitForPid(fixture.pullPid, 5000, output.completion)
+  process.kill(-suite.pid!, 'SIGTERM')
+  await waitForFile(fixture.pullTerminated)
+  const result = await collectExit(output)
+  assert.equal(result.signal, 'SIGTERM', result.text)
+  assert.isFalse(await isAlive(pullPid))
 })
 
 test('registers the test process before handling an immediate signal', async ({

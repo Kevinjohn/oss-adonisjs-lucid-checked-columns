@@ -6,7 +6,8 @@
 - Verify checked JSON and ISO columns through real Lucid model saves and hydration on SQLite and
   PostgreSQL 16, including native JSON decoding and refusal of native PostgreSQL date and timestamp
   values. Add PostgreSQL CI and a local Docker test command. Document native JSON type constraints
-  and storage-specific equality, and clean up containers created by interrupted test runs.
+  and storage-specific equality, including JSONB normalization and array binding. Report an
+  invocation-specific recovery command if cleanup after interruption cannot be confirmed.
 
 ## 0.7.2 - 2026-12-07
 
@@ -14,7 +15,7 @@
 
 ## 0.7.1 - 2026-12-06
 
-- Document that text-column JSON predicates compare the stored encoding, and that find-or-create
+- Document that model query predicates must use a JSON column's stored text, and that find-or-create
   search payloads and `*Many` `uniqueKeys` must leave a checked JSON column out.
 - `jsonColumn` returns a class instance; its hooks stay own properties, so spreading into `@column`
   keeps working.

@@ -54,27 +54,29 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
   )
 
   const tableName = `checked_columns_${randomUUID().replaceAll('-', '')}`
-  const client = db.connection()
-  let tableCreated = false
+  const outsideFixture = db.connection()
+  let pgTransaction: Awaited<ReturnType<Database['beginGlobalTransaction']>> | undefined
   activeTest.cleanup(async () => {
     try {
-      if (tableCreated) await client.schema.dropTable(tableName)
+      await pgTransaction?.rollback()
     } finally {
       await db.manager.closeAll()
     }
   })
+  if (dbClient === 'pg') pgTransaction = await db.beginGlobalTransaction()
+  const client = pgTransaction ?? outsideFixture
   await client.schema.createTable(tableName, (table) => {
     table.increments('id')
     table[storage]('stored_flags')
     table.text('stored_date')
     table.text('stored_timestamp')
     if (dbClient === 'pg') {
+      table[storage]('stored_object')
       table.date('native_date')
       table.timestamp('native_timestamp', { useTz: false })
       table.timestamp('native_timestamptz', { useTz: true })
     }
   })
-  tableCreated = true
   if (dbClient === 'pg' && storage !== 'text') {
     const typeOf = storage === 'json' ? 'json_typeof' : 'jsonb_typeof'
     await client.rawQuery(
@@ -97,6 +99,14 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
 
     @column({ ...isoDateColumn('stale_table', 'stale_column'), columnName: 'stored_date' })
     declare date: string | null
+
+    @column({
+      ...jsonColumn('stale_table', 'stale_column', (value): value is Record<string, unknown> => {
+        return typeof value === 'object' && value !== null && Object.keys(value)[0] === 'longkey'
+      }),
+      columnName: 'stored_object',
+    })
+    declare checkedObject: Record<string, unknown> | null
 
     @column({
       ...isoTimestampColumn('stale_table', 'stale_column'),
@@ -125,7 +135,18 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
     Reading,
     rows: () => client.from(tableName),
     insertFlags: (value: string) =>
-      client.rawQuery(`INSERT INTO "${tableName}" (stored_flags) VALUES (?)`, [value]),
+      client.transaction((savepoint) =>
+        savepoint.rawQuery(`INSERT INTO "${tableName}" (stored_flags) VALUES (?)`, [value])
+      ),
+    sqlType: async (name: string, id: number) => {
+      const { sql_type: type } = await client
+        .from(tableName)
+        .select(client.raw('pg_typeof(??)::text as sql_type', [name]))
+        .where('id', id)
+        .firstOrFail()
+      return type
+    },
+    visibleOutsideFixture: () => outsideFixture.schema.hasTable(tableName),
     tableName,
   }
 }
@@ -262,18 +283,66 @@ test.group(`Checked columns on ${dbClient}`, () => {
   })
 
   if (dbClient === 'pg') {
-    for (const [type, name, value, kind] of [
-      ['DATE', 'native_date', date, 'date'],
-      ['TIMESTAMP', 'native_timestamp', '2028-02-29 10:11:12.345', 'timestamp'],
-      ['TIMESTAMPTZ', 'native_timestamptz', timestamp, 'timestamp'],
+    test('keeps the fixture schema invisible to other sessions until rollback', async ({
+      assert,
+    }) => {
+      const { Reading, visibleOutsideFixture } = await createFixture()
+      const reading = await Reading.create({ flags: [true] })
+      assert.deepEqual(reading.flags, [true])
+      assert.isFalse(await visibleOutsideFixture())
+    })
+
+    test('uses the database representation for JSONB predicates and query bindings', async ({
+      assert,
+    }) => {
+      const flags = [true, false]
+      const ordered = { longkey: 1, x: 2 }
+      const { Reading, rows, tableName } = await createFixture('jsonb')
+      const reading = await Reading.create({ checkedObject: ordered, flags })
+      const stored = await rows().where('id', reading.id).firstOrFail()
+      assert.deepEqual(Object.keys(stored.stored_object), ['x', 'longkey'])
+      const error: unknown = await Reading.findOrFail(reading.id).then(
+        () => assert.fail('JSONB hydration should refuse a value changed by normalization'),
+        (cause: unknown) => cause
+      )
+      if (!(error instanceof errors.E_INVALID_PERSISTED_JSON)) throw error
+      assert.include(error, {
+        code: 'E_INVALID_PERSISTED_JSON',
+        table: tableName,
+        column: 'stored_object',
+      })
+
+      const match = await Reading.query()
+        .select('id')
+        .where('stored_flags', JSON.stringify(flags))
+        .firstOrFail()
+      assert.equal(match.id, reading.id)
+
+      const text = await createFixture('text')
+      const textReading = await text.Reading.create({ checkedObject: ordered })
+      const hydrated = await text.Reading.findOrFail(textReading.id)
+      assert.deepEqual(Object.keys(hydrated.checkedObject!), ['longkey', 'x'])
+    })
+
+    for (const [type, sqlName, name, value, kind] of [
+      ['DATE', 'date', 'native_date', date, 'date'],
+      [
+        'TIMESTAMP',
+        'timestamp without time zone',
+        'native_timestamp',
+        '2028-02-29 10:11:12.345',
+        'timestamp',
+      ],
+      ['TIMESTAMPTZ', 'timestamp with time zone', 'native_timestamptz', timestamp, 'timestamp'],
     ] as const) {
       test(`refuses the Date returned by pg for native ${type}`, async ({ assert }) => {
-        const { Reading, rows, tableName } = await createFixture()
+        const { Reading, rows, tableName, sqlType } = await createFixture()
         const reading = await Reading.create({ date })
         await rows()
           .where('id', reading.id)
           .update({ [name]: value })
         const persisted = await rows().where('id', reading.id).firstOrFail()
+        assert.equal(await sqlType(name, reading.id), sqlName)
         assert.instanceOf(persisted[name], Date)
         const error: unknown = await Reading.findOrFail(reading.id).then(
           () => assert.fail('Hydration should refuse a native Date'),

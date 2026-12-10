@@ -8,15 +8,22 @@ owner_label=org.kevinjohn.checked-columns.worktree
 mode_label=org.kevinjohn.checked-columns.mode
 invocation_label=org.kevinjohn.checked-columns.invocation
 invocation_id="$$-${RANDOM}-${RANDOM}"
-create_timeout=60
 command="${1:-}"
+recovery_id=''
 
 fail() { echo "$*" >&2; exit 1; }
 
+usage() { fail 'Usage: pg.sh {start|stop [--invocation ID]|test [arguments]}'; }
 case "$command" in
-  start|stop) [ "$#" -eq 1 ] || fail 'Usage: pg.sh {start|stop|test [arguments]}' ;;
+  start) [ "$#" -eq 1 ] || usage ;;
+  stop)
+    if [ "$#" -ne 1 ]; then
+      [ "$#" -eq 3 ] && [ "$2" = --invocation ] && [[ "$3" =~ ^[0-9]+-[0-9]+-[0-9]+$ ]] || usage
+      recovery_id="$3"
+    fi
+    ;;
   test) shift ;;
-  *) fail 'Usage: pg.sh {start|stop|test [arguments]}' ;;
+  *) usage ;;
 esac
 if ! [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
   fail 'DB_PORT must be an integer from 1 to 65535'
@@ -24,16 +31,10 @@ fi
 [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || fail 'DB_CONTAINER must be a Docker container name'
 cd "$root"
 
-if [ "$command" = stop ]; then
-  ids="$(docker container ls -aq --no-trunc --filter "name=^/${name//./[.]}$" \
-    --filter "label=$owner_label=$root" --filter "label=$mode_label=start")"
-  if [ -n "$ids" ]; then docker container rm -fv "$ids"; fi
-  exit
-fi
-
 container=''
 child=''
-create_output=''
+scratch=''
+create_started=false
 pending_status=''
 changing_child=false
 
@@ -88,17 +89,32 @@ wait_for_child() {
   return "$status"
 }
 
-# ShellCheck does not follow the EXIT trap into this function.
-# shellcheck disable=SC2329
-remove_invocation_container() {
-  local ids id
-  ids="$(docker container ls -aq --no-trunc --filter "label=$owner_label=$root" \
-    --filter "label=$invocation_label=$invocation_id")" || return 1
-  if [ -n "$ids" ]; then
-    while IFS= read -r id; do
-      docker container rm -fv "$id" >/dev/null || return 1
-    done <<<"$ids"
-  fi
+run_bounded() {
+  local deadline=$((SECONDS + $1))
+  shift
+  start_child "$@"
+  while job_is_running "$child"; do
+    if (( SECONDS >= deadline )); then
+      changing_child=true
+      stop_child_group
+      changing_child=false
+      if [ -n "$pending_status" ]; then exit "$pending_status"; fi
+      echo "Timed out running $1 ${2:-}" >&2
+      return 124
+    fi
+    sleep 0.05
+  done
+  wait_for_child
+}
+
+remove_owned_containers() {
+  local id
+  run_bounded 5 docker container ls -aq --no-trunc --filter "label=$owner_label=$root" "$@" \
+    >"$scratch/owned" || return 1
+  [ -s "$scratch/owned" ] || return 2
+  while IFS= read -r id; do
+    run_bounded 5 docker container rm -fv "$id" >/dev/null || return 1
+  done <"$scratch/owned"
 }
 
 # ShellCheck does not follow the signal traps into this function.
@@ -114,23 +130,28 @@ handle_signal() {
 # ShellCheck does not follow the EXIT trap into this function.
 # shellcheck disable=SC2329
 cleanup() {
-  local result=$1
+  local result=$1 removed=0
   trap - EXIT
-  trap '' HUP INT TERM
+  # Finish bounded resource cleanup on the first received signal.
+  trap ':' HUP INT TERM
   if [ -n "$child" ]; then
     changing_child=true
     stop_child_group
     changing_child=false
   fi
-  if [ -n "$container" ] && ! docker container rm -fv "$container" >/dev/null; then
-    echo "Cleanup failed for PostgreSQL container $container" >&2
-    if [ "$result" -eq 0 ]; then result=1; fi
-  elif [ -z "$container" ] && ! remove_invocation_container; then
-    echo "Cleanup failed for PostgreSQL invocation $invocation_id" >&2
+  if [ -n "$container" ]; then
+    run_bounded 5 docker container rm -fv "$container" >/dev/null || removed=$?
+  elif [ "$create_started" = true ]; then
+    remove_owned_containers --filter "label=$invocation_label=$invocation_id" || removed=$?
+  fi
+  if [ "$removed" -ne 0 ]; then
+    # Docker can finish an interrupted create after the client exits and the first search returns.
+    echo "Could not confirm cleanup for PostgreSQL invocation $invocation_id." >&2
+    echo "After Docker responds, run pnpm pg:stop --invocation $invocation_id from this checkout." >&2
     if [ "$result" -eq 0 ]; then result=1; fi
   fi
-  if [ -n "$create_output" ] && ! rm -f -- "$create_output"; then
-    echo "Could not remove PostgreSQL create output for invocation $invocation_id" >&2
+  if [ -n "$scratch" ] && ! rm -rf -- "$scratch"; then
+    echo "Could not remove PostgreSQL launcher files for invocation $invocation_id" >&2
     if [ "$result" -eq 0 ]; then result=1; fi
   fi
   exit "$result"
@@ -141,72 +162,83 @@ trap 'handle_signal 130' INT
 trap 'handle_signal 143' TERM
 
 set -m
-if ! docker image inspect postgres:16 >/dev/null 2>&1; then
-  start_child docker image pull postgres:16
-  if wait_for_child; then :; else exit $?; fi
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/checked-columns-pg.XXXXXX")"
+run_bounded 5 docker context inspect --format '{{.Endpoints.docker.Host}}' >"$scratch/endpoint"
+IFS= read -r endpoint <"$scratch/endpoint" || fail 'Could not determine the Docker endpoint'
+case "$endpoint" in
+  unix://*|npipe://*) ;;
+  *) fail 'A local Docker socket is required to use the published PostgreSQL loopback port' ;;
+esac
+
+if [ "$command" = stop ]; then
+  stopped=0
+  if [ -n "$recovery_id" ]; then
+    remove_owned_containers --filter "label=$invocation_label=$recovery_id" || stopped=$?
+  else
+    remove_owned_containers --filter "name=^/${name//./[.]}$" \
+      --filter "label=$mode_label=start" || stopped=$?
+  fi
+  if [ "$stopped" -eq 2 ]; then exit 0; fi
+  exit "$stopped"
 fi
 
-create_output="$(mktemp "${TMPDIR:-/tmp}/checked-columns-pg-create.XXXXXX")"
+inspect_status=0
+run_bounded 5 docker image inspect postgres:16 >/dev/null 2>"$scratch/inspect" || inspect_status=$?
+if [ "$inspect_status" -ne 0 ]; then
+  if [ "$inspect_status" -eq 124 ]; then
+    cat "$scratch/inspect" >&2
+    exit "$inspect_status"
+  fi
+  start_child docker image pull postgres:16
+  if wait_for_child; then :; else
+    pull_status=$?
+    cat "$scratch/inspect" >&2
+    exit "$pull_status"
+  fi
+fi
+
+create_started=true
 create_status=0
-start_child docker container create --pull=never --name "$name" \
+create_timeout=60
+run_bounded "$create_timeout" docker container create --pull=never --name "$name" \
   --label "$owner_label=$root" --label "$invocation_label=$invocation_id" \
   --label "$mode_label=$command" --publish "127.0.0.1:$port:5432" \
   --env POSTGRES_USER=package_test --env POSTGRES_PASSWORD=package_test \
-  --env POSTGRES_DB=package_test postgres:16 >"$create_output"
-create_timed_out=false
-for ((attempt = 0; attempt < create_timeout * 10; attempt++)); do
-  if ! job_is_running "$child"; then break; fi
-  sleep 0.1
-done
-if job_is_running "$child"; then
-  create_timed_out=true
-  changing_child=true
-  stop_child_group
-  changing_child=false
-  if [ -n "$pending_status" ]; then exit "$pending_status"; fi
-fi
-if [ "$create_timed_out" = true ]; then
-  create_status=124
-elif wait_for_child; then
-  create_status=0
-else
-  create_status=$?
-fi
-if IFS= read -r candidate <"$create_output"; then
+  --env POSTGRES_DB=package_test postgres:16 >"$scratch/created" || create_status=$?
+if IFS= read -r candidate <"$scratch/created"; then
   case "$candidate" in
     ''|*[!0123456789abcdefABCDEF]*) ;;
     *) if [ "${#candidate}" -ge 12 ] && [ "${#candidate}" -le 64 ]; then container="$candidate"; fi ;;
   esac
 fi
 if [ "$create_status" -ne 0 ]; then
-  if [ "$create_timed_out" = true ]; then
+  if [ "$create_status" -eq 124 ]; then
     echo "Docker did not finish creating $name within $create_timeout seconds" >&2
   fi
   exit "$create_status"
 fi
 if [ -z "$container" ]; then fail 'Docker did not return a container ID'; fi
-rm -f -- "$create_output"
-create_output=''
-docker container start "$container" >/dev/null
+run_bounded 10 docker container start "$container" >/dev/null
 
 ready=false
-for ((attempt = 0; attempt < 30; attempt++)); do
-  if docker exec "$container" pg_isready -q -h 127.0.0.1 -t 1 -U package_test -d package_test; then
+ready_deadline=$((SECONDS + 30))
+while (( SECONDS < ready_deadline )); do
+  if run_bounded 3 docker exec "$container" pg_isready -q -h 127.0.0.1 -t 1 -U package_test -d package_test; then
     ready=true
     break
   fi
   sleep 1
 done
 if [ "$ready" != true ]; then
-  docker container logs "$container" >&2
+  run_bounded 5 docker container logs "$container" >&2 || true
   fail "PostgreSQL 16 failed to become ready in $name"
 fi
-docker exec "$container" postgres --version
+run_bounded 5 docker exec "$container" postgres --version
 echo "PostgreSQL listening on 127.0.0.1:$port ($name)"
 
 if [ "$command" = start ]; then
   container=''
-  trap - EXIT
+  create_started=false
   exit
 fi
 

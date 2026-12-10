@@ -23,7 +23,8 @@ the exact `table` and `column` name instead of letting corrupt rows slip through
 
 - **Checks both directions.** Validates on `prepare` (save) and `consume` (hydrate) using your own
   TypeScript type predicate.
-- **Zero setup.** Pure helper functions — no provider, no migrations, nothing to configure.
+- **Direct model setup.** Register the options on your Lucid column. The host owns the schema,
+  including the [constraints for native PostgreSQL JSON](#postgresql).
 - **Composable predicates.** Includes `isBoolean`, `isOneOf`, `isArrayOf`, `isIsoDate` and
   `isIsoTimestamp`, or pass any `(value: unknown) => value is T` predicate for structured objects.
 - **Strict parsing.** Date and timestamp helpers require canonical strings, and JSON columns
@@ -75,13 +76,13 @@ export default class Hero extends BaseModel {
 
 ## API
 
-| Export                                            | Purpose                                                                          |
-| ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `jsonColumn(table, column, predicate)`            | Serialises/parses JSON text columns; validates both ways (`null` passes through) |
-| `isoDateColumn(table, column)`                    | Enforces canonical calendar dates (`YYYY-MM-DD`, years `0001`–`9999`)            |
-| `isoTimestampColumn(table, column)`               | Enforces `Date#toISOString()` UTC format (3 ms digits, trailing `Z`)             |
-| `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)             |
-| `isJsonColumn(options)`                           | Checks for the JSON-column marker in options (pass `Model.$getColumn(name)`)     |
+| Export                                            | Purpose                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `jsonColumn(table, column, predicate)`            | Validates JSON in both directions and passes through SQL `NULL`              |
+| `isoDateColumn(table, column)`                    | Enforces canonical calendar dates (`YYYY-MM-DD`, years `0001`–`9999`)        |
+| `isoTimestampColumn(table, column)`               | Enforces `Date#toISOString()` UTC format (3 ms digits, trailing `Z`)         |
+| `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)         |
+| `isJsonColumn(options)`                           | Checks for the JSON-column marker in options (pass `Model.$getColumn(name)`) |
 
 Use a custom JSON predicate for validation beyond the built-in
 predicates. The ISO helpers check the date or timestamp format, so apply any stronger date or
@@ -105,10 +106,11 @@ sending diagnostics to logs or error monitoring.
 
 ## PostgreSQL
 
-Use `table.text(...)` when the checked JSON value can be a string or when its accepted top-level
-JSON types vary. Use PostgreSQL `table.json(...)` or `table.jsonb(...)` only when the database
-enforces the accepted top-level type and the predicate accepts values that the chosen column can
-store. For example, `jsonb` rejects strings containing U+0000, including nested strings.
+Use `table.text(...)` when the checked JSON value can be a string or when validation depends on
+object key order. Use PostgreSQL `table.json(...)` or `table.jsonb(...)` with a constraint that
+admits exactly the predicate's accepted non-string top-level types. The predicate must accept the
+value returned after database normalization. For example, `jsonb` can reorder object keys and
+rejects strings containing U+0000, including nested strings.
 The `pg` driver decodes native JSON before
 Lucid runs the predicate: a JSON string can look like JSON text to the hook, and JSON `null` looks
 like SQL `NULL` (which the hook allows). For an array-only predicate, constrain the column in the
@@ -153,23 +155,28 @@ time zone explicitly for timestamps stored without one.
   follow the database column type: text columns compare the stored encoding, PostgreSQL `json` has
   no equality operator, and PostgreSQL `jsonb` compares JSON values structurally. For text columns,
   bind `JSON.stringify(value)` for a scalar or an array of scalars; key order makes text equality
-  unreliable for objects. Keep a
+  unreliable for objects. With `jsonb`, encode an array parameter so `pg` binds JSON instead of a
+  PostgreSQL array. For example, `Reading.query().where('stored_flags', JSON.stringify([true, false]))`
+  compares the JSON array structurally. Keep a
   checked JSON column out of the search payload of `firstOrCreate`, `firstOrNew` and
   `updateOrCreate`: Lucid reuses that payload for the insert. Search by an ordinary column and put
   the JSON value in the save payload. Keep it out of the `uniqueKeys` of `fetchOrCreateMany`,
-  `fetchOrNewUpMany` and `updateOrCreateMany` too: they look rows up with the decoded value and
-  insert duplicates.
+  `fetchOrNewUpMany` and `updateOrCreateMany` too. These methods query with the original values and
+  can miss stored text or fail to bind values such as JSONB arrays.
 - **No `isDirty: false` key on top-level JSON objects.** Lucid's dirty tracking can miss updates to
   a top-level object carrying its own `isDirty: false` property.
 
 ## Running database tests
 
 `pnpm test` runs the suite with SQLite. With Docker available, `pnpm test:pg` runs the
-same suite against a temporary PostgreSQL 16 container bound to `127.0.0.1`. Set `DB_PORT`
-(default `55435`) or `DB_CONTAINER` (default `checked-columns-pg16`) to avoid collisions.
+same suite against a temporary PostgreSQL 16 container bound to `127.0.0.1`. The managed commands
+require a local Docker socket. For concurrent runs, override both the default port `55435` and the
+default container name `checked-columns-pg16`, for example `DB_PORT=55445 DB_CONTAINER=columns-pg-alt pnpm test:pg`.
 Use `pnpm pg:start` and `pnpm pg:stop` with the same settings to manage a local test server
 across runs, and run `DB_CLIENT=pg pnpm test` while it is running. To use your own test server,
-set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` as needed.
+set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` as needed. If an interrupted
+run reports an unresolved container, run the printed `pnpm pg:stop --invocation ID` command from
+the same checkout after Docker responds. The command targets only that invocation's container.
 
 ## Where to go next
 
