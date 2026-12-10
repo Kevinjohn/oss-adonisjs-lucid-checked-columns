@@ -6,7 +6,7 @@ import { test } from '@japa/runner'
 
 const workflow = new URL('../../.github/workflows/release.yml', import.meta.url)
 const sha = 'a'.repeat(40)
-const requiredJobs = ['checks']
+const requiredJobs = ['checks', 'postgres']
 const successfulJobs = requiredJobs.map((name) => ({
   name,
   status: 'completed',

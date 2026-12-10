@@ -83,7 +83,7 @@ export default class Hero extends BaseModel {
 | `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)             |
 | `isJsonColumn(options)`                           | Checks for the JSON-column marker in options (pass `Model.$getColumn(name)`)     |
 
-`jsonColumn` expects JSON text storage. Use a custom predicate for validation beyond the built-in
+Use a custom JSON predicate for validation beyond the built-in
 predicates. The ISO helpers check the date or timestamp format, so apply any stronger date or
 timestamp policy in your application.
 
@@ -103,10 +103,23 @@ In your application's error handler, map these exceptions to a generic public er
 column names, exception messages, stack traces and causes internal. Redact sensitive details before
 sending diagnostics to logs or error monitoring.
 
+## PostgreSQL
+
+Use `table.text(...)` when the checked JSON value can be a string. PostgreSQL `table.json(...)`
+and `table.jsonb(...)` also work for values such as objects, arrays, numbers and booleans. The
+`pg` driver decodes native JSON before Lucid runs the predicate. A decoded JSON string is
+indistinguishable from raw JSON text to the hook, so use text storage for string values.
+
+Use `table.text(...)` for `isoDateColumn` and `isoTimestampColumn`. With their default parsers,
+`pg` returns JavaScript `Date` objects for native `DATE`, `TIMESTAMP` and `TIMESTAMPTZ`.
+For a model that must keep native storage, configure application-owned `pg` type parsers
+or wrap the helper's `consume` hook at the model boundary. Pass the original attribute and model
+through and supply the canonical string the helper validates. Use `YYYY-MM-DD` for a calendar
+date and `YYYY-MM-DDTHH:mm:ss.sssZ` for a timestamp. Preserve the calendar day and define a
+time zone explicitly for timestamps stored without one.
+
 ## Limits
 
-- **Text columns for JSON.** `jsonColumn` stores JSON text and parses strings on read; decoded
-  scalar strings from native JSON columns are not supported.
 - **Text columns for ISO values.** `isoDateColumn` and `isoTimestampColumn` need the adapter to
   return `null` or the identical canonical string, so store them in a text column
   (`table.text(...)`). A native date or timestamp column whose driver returns a `Date` fails every
@@ -131,6 +144,15 @@ sending diagnostics to logs or error monitoring.
   insert duplicates.
 - **No `isDirty: false` key on top-level JSON objects.** Lucid's dirty tracking can miss updates to
   a top-level object carrying its own `isDirty: false` property.
+
+## Running database tests
+
+`pnpm test` runs the suite with SQLite. With Docker available, `pnpm test:pg` runs the
+same suite against a temporary PostgreSQL 16 container bound to `127.0.0.1`. Set `DB_PORT`
+(default `55435`) or `DB_CONTAINER` (default `checked-columns-pg16`) to avoid collisions.
+Use `pnpm pg:start` and `pnpm pg:stop` with the same settings to manage a local test server
+across runs, and run `DB_CLIENT=pg pnpm test` while it is running. To use your own test server,
+set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` as needed.
 
 ## Where to go next
 

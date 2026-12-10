@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Add a documentation site and generated API reference with source links that work in a fresh checkout.
+- Verify checked JSON and ISO columns through real Lucid model saves and hydration on SQLite and
+  PostgreSQL 16, including native JSON decoding and refusal of native PostgreSQL date and timestamp
+  values. Add PostgreSQL CI and a local Docker test command.
 
 ## 0.7.2 - 2026-12-07
 
