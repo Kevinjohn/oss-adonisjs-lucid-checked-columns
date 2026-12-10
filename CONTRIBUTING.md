@@ -32,6 +32,23 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 | `pnpm build`        | Compiles to `build/` and emits declarations               |
 | `pnpm release`      | Runs the release readiness gate (`bin/release_check.sh`)  |
 
+## Documentation
+
+Run `pnpm install --frozen-lockfile` before using the documentation scripts.
+
+| Script            | What it does                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `pnpm docs:check` | Validates tracked Markdown links, anchors, and source examples from a fresh checkout |
+| `pnpm docs:api`   | Generates the API reference from the TypeScript entry points                         |
+| `pnpm docs:dev`   | Generates the API reference and serves the documentation site locally                |
+| `pnpm docs:build` | Generates the API reference and builds the site into `docs/.vitepress/dist`          |
+
+Stage new Markdown before checking it so the checker can find it. The source check runs before
+any API generation is needed. The site commands generate the reference themselves.
+
+`pnpm check:changed` selects both `docs:check` and `docs:build` when documentation inputs change.
+With `--static`, it still checks the Markdown and skips the site build.
+
 ## Code of conduct
 
 Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

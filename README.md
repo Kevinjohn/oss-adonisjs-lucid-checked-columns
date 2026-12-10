@@ -134,7 +134,7 @@ sending diagnostics to logs or error monitoring.
 
 ## Where to go next
 
-- **Documentation**: [guide and generated API reference](docs/README.md).
+- **Documentation**: [Documentation for main](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/blob/main/docs/README.md).
 
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed validation
   contracts, edge cases and Mermaid diagrams.

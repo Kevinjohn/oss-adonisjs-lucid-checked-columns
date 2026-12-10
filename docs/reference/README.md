@@ -9,8 +9,8 @@ and operational limits.
 
 The package exports its helpers and `errors` namespace from the root entry point. Its `/types`
 subpath exports the shared TypeScript contracts: `IsoColumnOptions`, `IsoDate`, `IsoTimestamp`,
-`JsonColumnOptions`, and `JsonTypePredicate`. The [generated API reference](api/) lists these
-exports and their signatures.
+`JsonColumnOptions`, and `JsonTypePredicate`. The [API overview](api.md) links to the
+source declarations and explains how to build the full reference.
 
 The helpers are model column hooks, not query-builder enforcement. Query-builder writes bypass
 `prepare` and predicates compare with the stored text. See [getting started](../guide/getting-started.md#storage-and-query-boundaries)

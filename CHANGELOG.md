@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a documentation site and generated API reference with source links that work in a fresh checkout.
+
 ## 0.7.2 - 2026-12-07
 
 - Add an optional TypeScript peer and align package tooling with the suite.
