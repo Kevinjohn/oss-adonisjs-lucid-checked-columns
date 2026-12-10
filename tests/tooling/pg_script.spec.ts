@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runnerPath = path.join(repoRoot, 'bin/pg.sh')
 const containerId = '0123456789abcdef0123456789abcdef'
+const fixturePrefix = 'checked-columns-pg-script-'
 
 type Fixture = {
   directory: string
@@ -51,7 +52,7 @@ async function makeFixture(
     endpoint?: string
   } = {}
 ): Promise<Fixture> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'checked-columns-pg-script-'))
+  const directory = await mkdtemp(path.join(os.tmpdir(), fixturePrefix))
   const bin = path.join(directory, 'bin')
   await mkdir(bin)
   const fixture: Fixture = {
@@ -76,7 +77,7 @@ async function makeFixture(
     invocation: path.join(directory, 'invocation-value'),
     env: {},
   }
-  registerCleanup(async () => {
+  async function disposeFixture() {
     await writeFile(fixture.releaseCreate, '')
     await writeFile(fixture.releasePull, '')
     await writeFile(fixture.releaseTest, '')
@@ -90,6 +91,31 @@ async function makeFixture(
     child?.stdout?.destroy()
     child?.stderr?.destroy()
     await rm(directory, { recursive: true, force: true })
+  }
+
+  let disposal: Promise<void> | undefined
+  const dispose = () => (disposal ??= disposeFixture())
+  let interrupted = false
+  const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (interrupted) return
+    interrupted = true
+    void dispose()
+      .catch((error: unknown) =>
+        console.error('Could not remove the PostgreSQL test fixture', error)
+      )
+      .finally(() => {
+        for (const name of signals) process.off(name, onSignal)
+        process.kill(process.pid, signal)
+      })
+  }
+  for (const signal of signals) process.on(signal, onSignal)
+  registerCleanup(async () => {
+    try {
+      await dispose()
+    } finally {
+      for (const signal of signals) process.off(signal, onSignal)
+    }
   })
 
   const dockerScript = [
@@ -330,6 +356,11 @@ test('cancels the tracked image pull when interrupted', async ({ cleanup, assert
   const fixture = await makeFixture(cleanup, { imagePresent: false })
   const output = await readChildOutput(launch(fixture))
   await waitForFile(fixture.pullStarted)
+  const gate = process.env.CHECKED_COLUMNS_PULL_INTERRUPT_GATE
+  if (gate) {
+    await writeFile(gate, '')
+    await waitForFile(`${gate}.release`)
+  }
   const pullPid = await waitForPid(fixture.pullPid, 5000, output.completion)
   fixture.child!.kill('SIGTERM')
   await waitForFile(fixture.pullTerminated)
@@ -567,6 +598,52 @@ test('cancels the launcher and pull when its enclosing suite group is interrupte
   assert.equal(result.signal, 'SIGTERM', result.text)
   assert.isFalse(await isAlive(pullPid))
 })
+
+test('removes fixture scratch when the Japa test entry is interrupted', async ({
+  cleanup,
+  assert,
+}) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'checked-columns-interrupt-'))
+  const nested = path.join(directory, 'nested')
+  const gate = path.join(directory, 'pull-ready')
+  await mkdir(nested)
+  const suite = spawn(
+    process.execPath,
+    [
+      '--import=@poppinss/ts-exec',
+      'bin/test.ts',
+      '--files=tests/tooling/pg_script.spec.ts',
+      '--tests=cancels the tracked image pull when interrupted',
+    ],
+    {
+      cwd: repoRoot,
+      detached: true,
+      env: { ...process.env, TMPDIR: nested, CHECKED_COLUMNS_PULL_INTERRUPT_GATE: gate },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  )
+  const output = await readChildOutput(suite)
+  cleanup(async () => {
+    await writeFile(`${gate}.release`, '')
+    if (suite.exitCode === null && suite.signalCode === null) {
+      suite.kill('SIGTERM')
+      await collectExit(output)
+    }
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  await waitForFile(gate)
+  const directories = await readdir(nested)
+  const fixtures = directories.filter((name) => name.startsWith(fixturePrefix))
+  assert.lengthOf(fixtures, 1)
+  const fixtureDirectory = path.join(nested, fixtures[0])
+  const pullPid = await waitForPid(path.join(fixtureDirectory, 'pull-pid'), 5000, output.completion)
+  process.kill(-suite.pid!, 'SIGTERM')
+  const result = await collectExit(output)
+  assert.equal(result.signal, 'SIGTERM', result.text)
+  assert.isFalse(await isAlive(pullPid))
+  await assert.rejects(() => readdir(fixtureDirectory), /ENOENT/)
+}).timeout(15000)
 
 test('registers the test process before handling an immediate signal', async ({
   cleanup,
