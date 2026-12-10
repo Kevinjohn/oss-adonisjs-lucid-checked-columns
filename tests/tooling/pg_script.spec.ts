@@ -35,6 +35,36 @@ type Fixture = {
   child?: ChildProcess
 }
 
+function registerFixtureDisposal(
+  registerCleanup: (callback: () => Promise<void>) => void,
+  disposeFixture: () => Promise<void>
+) {
+  let disposal: Promise<void> | undefined
+  const dispose = () => (disposal ??= disposeFixture())
+  let interrupted = false
+  const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (interrupted) return
+    interrupted = true
+    void dispose()
+      .catch((error: unknown) =>
+        console.error('Could not remove the PostgreSQL test fixture', error)
+      )
+      .finally(() => {
+        for (const name of signals) process.off(name, onSignal)
+        process.kill(process.pid, signal)
+      })
+  }
+  for (const signal of signals) process.on(signal, onSignal)
+  registerCleanup(async () => {
+    try {
+      await dispose()
+    } finally {
+      for (const signal of signals) process.off(signal, onSignal)
+    }
+  })
+}
+
 async function makeFixture(
   registerCleanup: (callback: () => Promise<void>) => void,
   options: {
@@ -77,7 +107,7 @@ async function makeFixture(
     invocation: path.join(directory, 'invocation-value'),
     env: {},
   }
-  async function disposeFixture() {
+  registerFixtureDisposal(registerCleanup, async () => {
     await writeFile(fixture.releaseCreate, '')
     await writeFile(fixture.releasePull, '')
     await writeFile(fixture.releaseTest, '')
@@ -91,31 +121,6 @@ async function makeFixture(
     child?.stdout?.destroy()
     child?.stderr?.destroy()
     await rm(directory, { recursive: true, force: true })
-  }
-
-  let disposal: Promise<void> | undefined
-  const dispose = () => (disposal ??= disposeFixture())
-  let interrupted = false
-  const signals = ['SIGHUP', 'SIGINT', 'SIGTERM'] as const
-  const onSignal = (signal: NodeJS.Signals) => {
-    if (interrupted) return
-    interrupted = true
-    void dispose()
-      .catch((error: unknown) =>
-        console.error('Could not remove the PostgreSQL test fixture', error)
-      )
-      .finally(() => {
-        for (const name of signals) process.off(name, onSignal)
-        process.kill(process.pid, signal)
-      })
-  }
-  for (const signal of signals) process.on(signal, onSignal)
-  registerCleanup(async () => {
-    try {
-      await dispose()
-    } finally {
-      for (const signal of signals) process.off(signal, onSignal)
-    }
   })
 
   const dockerScript = [
@@ -622,16 +627,16 @@ test('removes fixture scratch when the Japa test entry is interrupted', async ({
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   )
-  const output = await readChildOutput(suite)
-  cleanup(async () => {
-    await writeFile(`${gate}.release`, '')
-    if (suite.exitCode === null && suite.signalCode === null) {
+  const pendingOutput = readChildOutput(suite)
+  registerFixtureDisposal(cleanup, async () => {
+    if (suite.pid !== undefined && suite.exitCode === null && suite.signalCode === null) {
       suite.kill('SIGTERM')
-      await collectExit(output)
+      await collectExit(await pendingOutput)
     }
     await rm(directory, { recursive: true, force: true })
   })
 
+  const output = await pendingOutput
   await waitForFile(gate)
   const directories = await readdir(nested)
   const fixtures = directories.filter((name) => name.startsWith(fixturePrefix))
