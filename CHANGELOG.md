@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-### Added
+## 0.7.4 - 2026-12-11
 
 - Publish the guides, JSON query recipe and generated TypeScript API on GitHub Pages.
+- Document package exports and Lucid column hook behavior in TSDoc.
 
 ## 0.7.3 - 2026-12-10
 
