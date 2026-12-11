@@ -6,11 +6,11 @@ on the accepted top-level types and a predicate that accepts the database's retu
 
 ## Requirements and installation
 
-Use Node.js 24 or newer, AdonisJS core 7, and Lucid 22. Install release 0.7.3 from its versioned
+Use Node.js 24 or newer, AdonisJS core 7, and Lucid 22. Install release 0.7.4 from its versioned
 tarball:
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.7.3/kevinjohn-adonisjs-lucid-checked-columns-0.7.3.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.7.4/kevinjohn-adonisjs-lucid-checked-columns-0.7.4.tgz
 ```
 
 The package is pre-release and is not published to npm. Apply its options to a Lucid model column.
