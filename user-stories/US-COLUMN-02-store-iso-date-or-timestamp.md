@@ -7,7 +7,7 @@ As an application developer, I want a date or timestamp property kept as one can
 **Entry:** `@column(isoDateColumn(table, column))` or `@column(isoTimestampColumn(table, column))` on a Lucid model property. `isIsoDate(value)` and `isIsoTimestamp(value)` return true for a string in the accepted format and false otherwise, including for `null`; the column helpers pass `null` through.
 **Documentation:** [Use](../README.md#use), [API](../README.md#api), [Errors](../README.md#errors), [Limits](../README.md#limits).
 **Source:** [ISO columns](../src/iso_column.ts).
-**Coverage:** [ISO column tests](../tests/iso_column.spec.ts).
+**Coverage:** [ISO column tests](../tests/iso_column.spec.ts) and [database cases](../tests/database.spec.ts).
 
 ## Acceptance criteria
 
@@ -21,7 +21,7 @@ As an application developer, I want a date or timestamp property kept as one can
 - `isoTimestampColumn` accepts only a string `Date#toISOString()` produces: a UTC instant with three millisecond digits and a trailing `Z`.
 - Standalone type predicates narrow successful input to `IsoDate` or `IsoTimestamp`. A failed type predicate check leaves ordinary strings possible. Canonical timestamps can include year 0000 or a signed six-digit extended year if the instant round-trips exactly.
 - An accepted value is stored and returned unchanged. `null` passes through both ways.
-- Any other value, including a `Date`, a Luxon `DateTime`, an instant with an offset or a non-string value from the driver, throws `errors.E_INVALID_ISO_COLUMN_VALUE` with the table, column, format kind and `direction`: `'write'` on save (`Invalid <kind> value for <table>.<column>`) or `'read'` on hydration (`Invalid persisted <kind> in <table>.<column>`). The hook does not return a value for the model write or hydration; the host handles the error. The column needs text storage: a native date or timestamp column whose driver returns a `Date` fails every read.
+- Any other value, including a `Date`, a Luxon `DateTime`, an instant with an offset or a non-string value from the driver, throws `errors.E_INVALID_ISO_COLUMN_VALUE` with the table, column, format kind and `direction`: `'write'` on save (`Invalid <kind> value for <table>.<column>`) or `'read'` on hydration (`Invalid persisted <kind> in <table>.<column>`). The hook does not return a value for the model write or hydration; the host handles the error. The column needs text storage: when PostgreSQL returns a non-null `Date` from native `DATE`, `TIMESTAMP` or `TIMESTAMPTZ`, hydration rejects that value.
 - Both hooks accept optional `attribute` and `model` arguments. When Lucid passes them, the exception names the model's table and the column's `columnName`; a direct call names the `table` and `column` arguments; `prepare` returns `T | null` and `consume` accepts unknown driver input and returns `T | null`. The database write belongs to Lucid and the adapter; the host must enforce stronger business rules before writing and after reading.
 - The helpers refuse an invalid value rather than repairing or converting it. Query-builder writes bypass them.
 

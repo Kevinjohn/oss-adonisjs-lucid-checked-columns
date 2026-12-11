@@ -7,7 +7,7 @@ As an application developer, I want to import the published hooks and types into
 **Entry:** Install the [v0.7.3 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
 **Documentation:** [Install](../README.md#install), [Use](../README.md#use), [API](../README.md#api).
 **Source:** [Root exports](../index.ts), [type entry](../src/types.ts), [package manifest](../package.json).
-**Coverage:** [Packed consumer](../tests/fixtures/release_consumer/model.ts), [smoke script](../bin/release_consumer_smoke.sh).
+**Coverage:** [Release consumer](../tests/fixtures/release_consumer/model.ts), [installed SQLite and PostgreSQL specs](../tests/fixtures/release_consumer/tests/consumer.spec.ts) and [smoke script](../bin/release_consumer_smoke.sh).
 
 ## Acceptance criteria
 

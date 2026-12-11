@@ -11,7 +11,7 @@
 - JSON column, type predicates and the JSON column check: [`src/json_column.ts`](../src/json_column.ts).
 - ISO date and timestamp columns and predicates: [`src/iso_column.ts`](../src/iso_column.ts).
 - Installed consumer contracts and paths: [type entry](../src/types.ts), [manifest](../package.json).
-- Contracts, error messages and limits: [README](../README.md). There is no separate guide.
+- Contracts, error messages and limits: [README](../README.md), [storage guide](../docs/guide/getting-started.md), [JSON query recipe](../docs/recipes/query-json-columns.md) and [API overview](../docs/reference/api-overview.md).
 - Test evidence: [`tests/json_column.spec.ts`](../tests/json_column.spec.ts), [`tests/iso_column.spec.ts`](../tests/iso_column.spec.ts).
 
 ## Availability
@@ -27,4 +27,4 @@
 - **Operator:** installation or maintenance outside ordinary application requests.
 - **Planned:** agreed target without an ordinary implemented journey.
 
-The catalogue links existing tests and the packed SQLite consumer as coverage. The consumer uses its own manifest and adapter, so its round trip is evidence for that fixture’s configuration. The application workflows describe the package source and its documented integration. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.
+The catalogue links existing tests and packed consumers using SQLite and PostgreSQL as coverage. The consumer uses its own manifest and adapter, so its round trip is evidence for that fixture’s configuration. The application workflows describe the package source and its documented integration. See the [portable template](TEMPLATE.md) for writing and diagram maintenance rules.

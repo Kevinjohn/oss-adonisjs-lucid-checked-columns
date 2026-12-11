@@ -7,7 +7,7 @@ As an application developer, I want a model property stored as JSON and checked 
 **Entry:** `@column(jsonColumn(table, column, acceptsValue))` on a Lucid model property, with a type predicate such as `isBoolean`, one returned by `isOneOf(values)` or `isArrayOf(acceptsValue)`, or any host type predicate.
 **Documentation:** [Use](../README.md#use), [API](../README.md#api), [Errors](../README.md#errors), [Limits](../README.md#limits).
 **Source:** [JSON column](../src/json_column.ts).
-**Coverage:** [JSON column tests](../tests/json_column.spec.ts).
+**Coverage:** [JSON column tests](../tests/json_column.spec.ts) and [database cases](../tests/database.spec.ts).
 
 ## Acceptance criteria
 
@@ -26,6 +26,7 @@ As an application developer, I want a model property stored as JSON and checked 
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
 - The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
 - The helper refuses invalid values, and query-builder writes bypass it. For text comparisons of scalars or scalar arrays, bind `JSON.stringify(value)`. PostgreSQL `json` has no equality operator. For structural comparisons on `jsonb`, encode array parameters as JSON so `pg` binds them as JSON values. Keep the column out of find-or-create search payloads and `*Many` search keys because Lucid also uses the search inputs for saving or binding the original values.
+- [US-COLUMN-06](US-COLUMN-06-query-checked-json.md) follows the query binding and hydration path for text-backed JSON and PostgreSQL `jsonb`.
 - Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L326).
 
 ## User flow
