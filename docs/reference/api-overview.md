@@ -1,5 +1,8 @@
 # API overview
 
+Browse the [generated TypeScript API](https://kevinjohn.github.io/oss-adonisjs-lucid-checked-columns/reference/api/)
+on the documentation site.
+
 The [root entry point](../../index.ts) exports the column helpers, predicates, shared types, and
 `errors` namespace. The `@kevinjohn/adonisjs-lucid-checked-columns/types` subpath exposes the same
 shared TypeScript types.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Publish the guides, JSON query recipe and generated TypeScript API on GitHub Pages.
+
 ## 0.7.3 - 2026-12-10
 
 - Add a documentation site and generated API reference with source links that work in a fresh checkout.
