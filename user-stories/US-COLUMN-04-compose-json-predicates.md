@@ -23,7 +23,7 @@ As an application developer, I want to check input before assigning it to a mode
 
 ```mermaid
 flowchart TD
-    A["Check unknown input"] --> B{"Passes the chosen rule?"}
+    A["Choose a boolean, list, array or application rule"] --> B{"Does the input pass the rule?"}
     B -->|True| C["Use the narrowed value"]
     B -->|False| D["Handle invalid input"]
     B -->|Predicate throws| E["Handle an exception from a supplied predicate"]
@@ -35,9 +35,10 @@ flowchart TD
 flowchart TD
     B["isBoolean(value)"] --> B1["Return typeof value === boolean"]
     O["isOneOf(values)"] --> O1["Snapshot own indexed members into Set"]
-    O1 --> O2["Return predicate using allowed.has(value)"]
+    O1 --> O2["Return predicate"]
+    O2 --> O3["On invocation, return allowed.has(value)"]
     A["isArrayOf(acceptsValue)"] --> A1["Return predicate"]
-    A1 --> A2{"Array.isArray(value)?"}
+    A1 --> A2{"On invocation, does Array.isArray(value) pass?"}
     A2 -->|No| F["Return false"]
     A2 -->|Yes| I["index = 0"]
     I --> L{"index < value.length?"}
@@ -49,6 +50,7 @@ flowchart TD
     V -->|Throws| E["Propagate error"]
     V -->|True| N["Increment index"]
     N --> L
+    P["Call the host JsonTypePredicate directly"] --> R["Use its boolean result or propagate its exception"]
 ```
 
 The loop checks presence and membership together at each index.

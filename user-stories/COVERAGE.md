@@ -1,6 +1,6 @@
 # Capability coverage
 
-All five original IDs and paths are retained. The source baseline is v0.7.0 (`fdcd78d`). Current describes source availability under the stated conditions, not a runtime test result. No additional independently useful action was found in the public exports or package setup.
+The five existing IDs and paths carry forward from the previous review. “New” marks a workflow documented as its own story for the first time. Current describes availability at the [reviewed source revision](README.md).
 
 | Story                                                       | Action and public interface                                                                                           | Access                                                            | Status  | Catalogue |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------- | --------- |
@@ -9,5 +9,6 @@ All five original IDs and paths are retained. The source baseline is v0.7.0 (`fd
 | [US-COLUMN-03](US-COLUMN-03-find-json-columns.md)           | Identify JSON metadata: `isJsonColumn`                                                                                | Developer with model column options; raw writes remain host-owned | Current | Existing  |
 | [US-COLUMN-04](US-COLUMN-04-compose-json-predicates.md)     | Validate values with `isBoolean`, `isOneOf`, `isArrayOf` and host `JsonTypePredicate`                                 | Developer; no model required                                      | Current | Existing  |
 | [US-COLUMN-05](US-COLUMN-05-consume-installed-package.md)   | Install the release and use root and `/types` exports with Lucid                                                      | ESM consumer with manifest prerequisites and a suitable adapter   | Current | Existing  |
+| [US-COLUMN-06](US-COLUMN-06-query-checked-json.md)          | Find records by a checked JSON value with a Lucid model query                                                         | Developer with a checked Lucid column and a suitable comparison   | Current | New       |
 
 The package provides no provider, mixin, configuration hook, schema API or authorization policy. The host chooses schema, access, error handling and direct database writes. Error class names and `E_...` aliases describe the same constructors; their codes and messages are diagnostics for the column actions rather than separate actions.

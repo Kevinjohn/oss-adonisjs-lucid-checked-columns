@@ -11,12 +11,12 @@ As an application developer, I want to tell which model columns were declared wi
 
 ## Acceptance criteria
 
-| Input     | Control    | Required/default/conditions                                                                           |
-| --------- | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `options` | Argument 1 | The column's options from `Model.$getColumn(propertyName)`; `undefined` (no such column) is accepted. |
+| Input     | Control    | Required/default/conditions                                                                                                                   |
+| --------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | Argument 1 | Required argument. Accepts the column's metadata-bearing options from `Model.$getColumn(propertyName)` or `undefined` when no column matches. |
 
-- Compares the `meta.checkedColumns` string by value. Inherited declarations and options from another evaluation of the package match. Host metadata carrying the identical marker also matches.
-- `options` is required at the call site but may be `undefined`; there is no default. A plain column, a lookalike with only `meta.json: true`, or a missing property returns false.
+- Compares `meta.checkedColumns` with `@kevinjohn/adonisjs-lucid-checked-columns/json`. Inherited declarations and options from another evaluation of the package match. Host metadata carrying the identical marker also matches.
+- A plain column, metadata with only `meta.json: true`, or a missing property returns false.
 - It reports matching metadata only, not the presence or validity of a column hook. Encoding and validating the value for a write outside the model stay with the host, which can call a JSON column's own `prepare`.
 
 ## User flow

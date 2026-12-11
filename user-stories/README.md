@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source reviewed at `fdcd78d55985436579a1e8aeb6308331509914ec` (v0.7.0). The five stories cover both package entry points, model persistence and standalone checks.
+Reviewed source: `6a24544eef14e20735a8fdb1c2f57729358a2f34` (`main`, package v0.7.3). The v0.7.0 catalogue at `fdcd78d` pinned its implementation review to `789dd78` (v0.6.0). This review checks all five carried-forward stories at the current source, including the intervening hook, driver and packaging changes. The sixth story documents the existing JSON query journey.
 
 ## Index
 
@@ -11,6 +11,7 @@ Source reviewed at `fdcd78d55985436579a1e8aeb6308331509914ec` (v0.7.0). The five
 | [US-COLUMN-03](US-COLUMN-03-find-json-columns.md)           | Find a model's JSON columns for writes outside the model | Current |
 | [US-COLUMN-04](US-COLUMN-04-compose-json-predicates.md)     | Validate unknown input with reusable JSON predicates     | Current |
 | [US-COLUMN-05](US-COLUMN-05-consume-installed-package.md)   | Use the installed package from a typed Lucid model       | Current |
+| [US-COLUMN-06](US-COLUMN-06-query-checked-json.md)          | Find records by a checked JSON value                     | Current |
 
 ## Files
 
