@@ -66,6 +66,11 @@ generation is needed. The site commands generate the reference themselves.
 `pnpm check:changed` selects both `docs:check` and `docs:build` when documentation inputs change.
 With `--static`, it still checks the Markdown and skips the site build.
 
+The docs workflow builds and uploads the site on pull requests. It deploys to GitHub Pages after
+successful builds from pushes to `main` and manual runs on `main`. For the first deployment, set the
+repository's **Settings → Pages → Source** to **GitHub Actions**. The build artifact is rooted at
+`docs/.vitepress/dist/` and served under `/oss-adonisjs-lucid-checked-columns/`.
+
 ## Code of conduct
 
 Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

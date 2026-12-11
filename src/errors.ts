@@ -75,8 +75,13 @@ export class InvalidIsoColumnValueException extends Exception {
   }
 }
 
+/** Compatibility alias for {@link InvalidPersistedJsonException}. */
 export const E_INVALID_PERSISTED_JSON = InvalidPersistedJsonException
+/** Compatibility alias for {@link InvalidJsonColumnValueException}. */
 export const E_INVALID_JSON_COLUMN_VALUE = InvalidJsonColumnValueException
+/** Compatibility alias for {@link UndefinedJsonColumnValueException}. */
 export const E_UNDEFINED_JSON_COLUMN_VALUE = UndefinedJsonColumnValueException
+/** Compatibility alias for {@link JsonColumnEncodingException}. */
 export const E_JSON_COLUMN_ENCODING = JsonColumnEncodingException
+/** Compatibility alias for {@link InvalidIsoColumnValueException}. */
 export const E_INVALID_ISO_COLUMN_VALUE = InvalidIsoColumnValueException

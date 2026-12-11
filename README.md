@@ -7,6 +7,9 @@
 
 > Pre-release (`0.7.3`). Installed from GitHub releases; not published to npm.
 
+[Documentation site](https://kevinjohn.github.io/oss-adonisjs-lucid-checked-columns/) ·
+[Documentation on GitHub](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/blob/main/docs/README.md)
+
 Bidirectional runtime validation for AdonisJS 7 Lucid model columns:
 
 - JSON columns (with composable TypeScript type predicates)

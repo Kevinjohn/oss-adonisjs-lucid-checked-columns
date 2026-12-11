@@ -1,8 +1,15 @@
+/**
+ * Shared public type contracts for the package.
+ *
+ * @module checked-columns-types
+ */
 import type { ColumnOptions, LucidRow } from '@adonisjs/lucid/types/model'
 
 /** Column options returned by `jsonColumn`; pass them to Lucid's `@column` decorator. */
 export type JsonColumnOptions<T, Input = T> = Pick<ColumnOptions, 'meta'> & {
+  /** Validate and JSON-encode a value before Lucid stores it. `null` passes through. */
   prepare(value: Input | null, attribute?: string, model?: LucidRow): string | null
+  /** Parse and validate a stored value when Lucid hydrates a model. `null` passes through. */
   consume(value: unknown, attribute?: string, model?: LucidRow): T | null
 }
 
@@ -14,7 +21,9 @@ export type JsonTypePredicate<T> = (value: unknown) => value is T
  * must return `null` or the identical canonical string, so store the value in a text column.
  */
 export type IsoColumnOptions<T extends string> = {
+  /** Refuse a noncanonical value before Lucid stores it. `null` passes through. */
   prepare(value: T | null, attribute?: string, model?: LucidRow): T | null
+  /** Refuse a noncanonical stored value when Lucid hydrates a model. `null` passes through. */
   consume(value: unknown, attribute?: string, model?: LucidRow): T | null
 }
 
