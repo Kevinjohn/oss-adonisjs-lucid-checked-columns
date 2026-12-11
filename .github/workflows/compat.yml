@@ -5,22 +5,6 @@ on:
     - cron: '0 3 * * 1'
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    paths:
-      - package.json
-      - pnpm-lock.yaml
-      - pnpm-workspace.yaml
-      - index.ts
-      - tsconfig.json
-      - 'src/**'
-      - 'tests/**'
-      - bin/test.ts
-      - bin/test_consumer.ts
-      - bin/pg.sh
-      - 'bin/helpers/consumer_*.ts'
-      - 'tests/fixtures/release_consumer/**'
-      - .github/workflows/compat.yml
-
 permissions:
   contents: read
 
