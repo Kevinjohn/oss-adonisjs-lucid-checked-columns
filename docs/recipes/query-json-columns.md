@@ -11,7 +11,7 @@ const queued = await Reading.query().where('state', JSON.stringify('queued'))
 const matchingFlags = await Reading.query().where('flags', JSON.stringify([true, false]))
 ```
 
-This matches the package's [consumer example](../../tests/fixtures/release_consumer/model.ts#L160-L167).
+The scalar lookup is exercised in the [packed consumer test](../../tests/fixtures/release_consumer/model.ts#L164-L170).
 The model's predicate still validates each matched value during hydration. A malformed stored value
 or a value rejected by the predicate fails the query when Lucid hydrates that row.
 
