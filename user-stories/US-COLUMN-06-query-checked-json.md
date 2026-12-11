@@ -4,17 +4,17 @@ As an application developer, I want to find records by the JSON values they stor
 
 **Status:** Current.
 **Access:** Developer who controls a Lucid model with a checked JSON column and knows its database storage type.
-**Entry:** Use `Model.query().where(column, JSON.stringify(value))` for text-backed JSON scalars or scalar arrays. Choose the storage and the corresponding comparison before adding the predicate.
+**Entry:** Use Lucid's `Model.query().where(column, binding)`. Choose the comparison and binding for the database column type.
 **Documentation:** [Query checked JSON columns](../docs/recipes/query-json-columns.md) and [storage and query boundaries](../docs/guide/getting-started.md#storage-and-query-boundaries).
 **Source:** [Checked JSON hooks](../src/json_column.ts).
-**Coverage:** [Text scalar lookup and find-or-create search keys](../tests/fixtures/release_consumer/model.ts#L164-L176) and [PostgreSQL JSONB binding and hydration](../tests/database.spec.ts#L295).
+**Coverage:** [Text scalar lookup, find-or-create and builder writes](../tests/fixtures/release_consumer/model.ts#L164-L186), [native JSON constraints](../tests/database.spec.ts#L198-L216) and [JSONB lookup with a projection and normalization refusal](../tests/database.spec.ts#L295-L325).
 
 ## Acceptance criteria
 
-- For text-backed JSON, Lucid sends the query binding to the database. Bind the same JSON text that the column hook writes. For example, the stored text for the string `queued` includes the JSON quotes, so compare with `JSON.stringify('queued')`.
-- Text object equality depends on its encoding, including key order. Use another indexed column to select candidates and filter validated values in host code, or use PostgreSQL `jsonb` when structural equality is required. PostgreSQL `json` has no equality operator. For a `jsonb` array equality comparison, bind JSON-encoded text so `pg` treats the value as JSON.
-- When a matched row includes the checked column, Lucid calls `consume`. A malformed stored string or decoded value that fails the predicate raises `errors.E_INVALID_PERSISTED_JSON`. With native `jsonb`, choose a predicate that accepts the database representation, including any object key reordering. A projection that omits the column leaves no value for that hook to validate.
-- For find-or-create or update-or-create, use an ordinary value such as a slug as the search key and put checked JSON in the separate save payload. Leave checked JSON out of the `uniqueKeys` for the corresponding `*Many` helpers.
+- For a scalar or an array of scalars stored as text, bind the same JSON text that the column hook writes. The stored text for the string `queued` includes the JSON quotes, so compare with `JSON.stringify('queued')`.
+- Text object equality depends on its encoding, including key order. Select candidates with another indexed column and filter their checked values in host code, or use PostgreSQL `jsonb` for structural equality. PostgreSQL `json` has no equality operator. Bind a `jsonb` array as `JSON.stringify(value)` so `pg` sends JSON rather than a PostgreSQL array. For native JSON, apply the [database constraint and representation requirements](../docs/guide/getting-started.md#storage-and-query-boundaries).
+- Awaiting the model query returns an empty list when nothing matches. For matching rows, Lucid calls `consume` for each checked column it recognizes in the result. A malformed stored string or a decoded value that fails the predicate rejects the query with `errors.E_INVALID_PERSISTED_JSON`. A throwing predicate rejects it with the original error. A projection that omits a column leaves that column unchecked. Raw and `.pojo()` queries return values without model hydration.
+- Keep checked JSON out of `searchPayload` in `firstOrNew`, `firstOrCreate` and `updateOrCreate`. Use a key such as a slug and put checked JSON in the separate save or update payload, since Lucid reuses search inputs to build missing models. Leave checked JSON out of `uniqueKeys` in `fetchOrNewUpMany`, `fetchOrCreateMany` and `updateOrCreateMany`, which bind the original values and can miss the stored text or bind a PostgreSQL array.
 - A query-builder update bypasses the package's `prepare` hook. Use a model write when the value needs the checks described in [US-COLUMN-01](US-COLUMN-01-store-checked-json.md).
 
 ## User flow
@@ -22,30 +22,36 @@ As an application developer, I want to find records by the JSON values they stor
 ```mermaid
 flowchart TD
     A["Developer chooses an equality search for a checked JSON column"] --> B{"Column storage?"}
-    B -->|Text| C["Bind JSON-encoded scalar or array, or choose another lookup key for objects"]
+    B -->|Text scalar or scalar array| C["Bind the stored JSON encoding"]
+    B -->|Text object| K["Select candidates by another indexed column"]
     B -->|PostgreSQL jsonb| D["Use database structural equality and encode array bindings as JSON"]
     B -->|PostgreSQL json| E["Choose a different lookup key or storage type for equality"]
-    C --> Q["Read matching records through the Lucid model"]
+    C --> Q["Query with model hydration"]
     D --> Q
+    K --> Q
     Q -->|No matches| V["Use the empty result"]
-    Q -->|Stored values accepted| R["Use the hydrated records"]
+    Q -->|Included values accepted| R["Use hydrated records and filter object candidates if needed"]
     Q -->|Stored value rejected| F["Handle the hydration error and investigate stored data"]
+    Q -->|Query fails before hydration| Y["Check the column type, operator, binding or database error"]
 ```
 
 ## Code flow
 
-The host constructs the predicate. Lucid and the database adapter own matching and row conversion. The package handles the returned column value during model hydration.
+Scope: the awaited model query, through Lucid's hydration handoff to the package. The [JSON storage flow](US-COLUMN-01-store-checked-json.md#code-flow) traces `consume` after that handoff.
 
 ```mermaid
 flowchart TD
-    A["Host builds Model.query().where(column, binding)"] --> B["Lucid sends predicate and binding to the database"]
-    B --> C["Database applies its comparison operator and returns matches"]
-    C -->|No matches| H["Return an empty result"]
-    C -->|Column omitted| D["No package hook for that column"]
-    C -->|Column present| E["Lucid calls CheckedJsonColumn.consume with the adapter value"]
-    E -->|null or predicate accepts parsed value| F["Return the value to Lucid"]
-    E -->|Malformed stored text or predicate rejects| G["Throw E_INVALID_PERSISTED_JSON"]
-    E -->|Host predicate throws| J["Propagate the original exception"]
+    A["Host builds and awaits Model.query().where(column, binding)"] --> B["Lucid execQuery uses QueryRunner to execute the database comparison"]
+    B -->|Query fails| Y["Propagate the query error"]
+    B -->|Plain results via pojo| P["Return adapter rows without model hydration"]
+    B -->|Model results, no matches| H["Return an empty array"]
+    B -->|Matching model rows| C["Lucid calls $createFromAdapterResult and $consumeAdapterResult"]
+    C -->|Checked column omitted or unrecognized| D["Skip its hook and continue hydration"]
+    C -->|Recognized checked column| E["Call CheckedJsonColumn.consume(value, attribute, model)"]
+    E -->|Returns| F["Set the returned value on the model"]
+    E -->|Throws| G["Reject the query with the hook exception"]
+    D --> R["Return models when hydration and query processing succeed"]
+    F --> R
 ```
 
-**Code references:** [Hydration hook](../src/json_column.ts#L228), [JSON storage flow](US-COLUMN-01-store-checked-json.md#code-flow), [stored JSON error](../src/errors.ts).
+**Code references:** [Lucid call sites](REFERENCE.md#shared-source-map), [hydration hook](../src/json_column.ts#L228), [stored JSON exception](../src/errors.ts#L4), [model query fixture](../tests/fixtures/release_consumer/model.ts#L164-L186), [PostgreSQL projection fixture](../tests/database.spec.ts#L295-L325).

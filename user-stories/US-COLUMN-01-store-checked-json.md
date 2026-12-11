@@ -13,8 +13,8 @@ As an application developer, I want a model property stored as JSON and checked 
 
 | Input          | Control    | Required/default/conditions                                                                                                                                                                                                                                                                                          |
 | -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `table`        | Argument 1 | Required string. Table name on exceptions from a direct hook call; Lucid calls name the model's table.                                                                                                                                                                                                               |
-| `column`       | Argument 2 | Required string. Column name on exceptions from a direct hook call; Lucid calls name the `columnName`.                                                                                                                                                                                                               |
+| `table`        | Argument 1 | Required string. Fallback table name in exceptions.                                                                                                                                                                                                                                                                  |
+| `column`       | Argument 2 | Required string. Fallback database column name in exceptions.                                                                                                                                                                                                                                                        |
 | `acceptsValue` | Argument 3 | Required TypeScript type predicate `(value: unknown) => value is T`. Use `isBoolean` for booleans, the type predicate returned by `isOneOf(values)` for listed strings or numbers, the one returned by `isArrayOf(acceptsValue)` to apply another type predicate to every array element, or your own type predicate. |
 
 - On save, an accepted non-null value is written as `JSON.stringify(value)`. On read, every string is parsed with `JSON.parse`; a non-string value from the driver is validated as it is. A direct `null` input passes through either hook without validation; JSON text `null` is parsed and validated like other text.
@@ -22,11 +22,11 @@ As an application developer, I want a model property stored as JSON and checked 
 - On save, a non-null value must pass `acceptsValue` both before encoding and after its JSON text is parsed back. If either check fails, the save throws `errors.E_INVALID_JSON_COLUMN_VALUE` before the hook returns a value for the model write. Read-side validation runs on the stored value from the adapter and can refuse it if storage has changed its representation.
 - After a value passes `acceptsValue`, an encoding that returns `undefined` (a function, for example) throws `errors.E_UNDEFINED_JSON_COLUMN_VALUE`, and an encoding that throws (a `BigInt` or a cycle) throws `errors.E_JSON_COLUMN_ENCODING` with the original error as `cause`.
 - On read, text that is not JSON, or a decoded value that fails `acceptsValue`, throws `errors.E_INVALID_PERSISTED_JSON`; the row does not hydrate. Its parser cause and stored content are omitted. Its diagnostic is `Invalid persisted JSON in <table>.<column>`; the write-value exception says `Invalid JSON value for <table>.<column>`.
-- Hook types accept optional `attribute` and `model` arguments. When Lucid passes them, exceptions name the model's table and the column's `columnName`; a direct call names the `table` and `column` arguments. They are not passed to `acceptsValue`; the predicate receives only the value. Exceptions name the column, not the row: the primary key may not be hydrated yet when a read is refused. `prepare` returns text or null; `consume` returns `T` or null. Neither hook performs the database write.
+- The options expose `meta`, `prepare` and `consume` as own properties, so spreading them into `@column` retains all three. The predicate receives only the value. Both hooks accept optional `attribute` and `model` arguments for [error identity](REFERENCE.md#actors-and-boundaries). A hydration refusal can occur before the primary key is set. `prepare` returns text or null to Lucid, and `consume` returns `T` or null.
 - An exception thrown by the host predicate propagates unchanged during either write-side check or the read-side check. Only an exception during encoding is wrapped with a cause.
 - The hooks encode and parse synchronously without a size limit. Apply input limits before model writes and bound stored JSON at the database or ingestion boundary before reads. The read-side type predicate only runs after parsing. See [Limits](../README.md#limits).
-- The helper refuses invalid values, and query-builder writes bypass it. For text comparisons of scalars or scalar arrays, bind `JSON.stringify(value)`. PostgreSQL `json` has no equality operator. For structural comparisons on `jsonb`, encode array parameters as JSON so `pg` binds them as JSON values. Keep the column out of find-or-create search payloads and `*Many` search keys because Lucid also uses the search inputs for saving or binding the original values.
-- [US-COLUMN-06](US-COLUMN-06-query-checked-json.md) follows the query binding and hydration path for text-backed JSON and PostgreSQL `jsonb`.
+- A rejected stored value fails every query that hydrates its row, including a preload. Deploy a wider predicate to all readers before writing newly accepted values. Before rolling back to an older predicate, migrate or check rows written under the wider one. See [Limits](../README.md#limits).
+- [US-COLUMN-06](US-COLUMN-06-query-checked-json.md) follows the query binding and hydration path, including find-or-create search keys and query-builder writes that bypass `prepare`.
 - Lucid may exclude a top-level object with `isDirty: false` from an update before `prepare` runs. The dirty check sees inherited properties too. If other attributes changed, Lucid can still update those attributes. See the [dirty-tracking test](../tests/json_column.spec.ts#L326).
 
 ## User flow
@@ -55,7 +55,7 @@ Scope: the column options Lucid calls on model save (`prepare`) and hydration (`
 ```mermaid
 flowchart TD
     A["jsonColumn(table, column, acceptsValue)"] --> B["CheckedJsonColumn { meta, prepare, consume }"]
-    B --> P["prepare(value)"]
+    B -->|Lucid prepares an included attribute| P["prepare(value, attribute, model)"]
     P --> P1{"null?"}
     P1 -->|Yes| P2["return null"]
     P1 -->|No| P3{"acceptsValue(value)?"}
@@ -69,17 +69,19 @@ flowchart TD
     R -->|False| I
     R -->|Throws from predicate| X
     R -->|True| P5["return encoded"]
-    B --> C["consume(value)"]
+    B -->|Lucid hydrates a recognized column| C["consume(value, attribute, model)"]
     C --> C1{"null?"}
-    C1 -->|Yes| P2
+    C1 -->|Yes| C4["return null"]
     C1 -->|No| C2{"value is a string?"}
     C2 -->|Yes| J["JSON.parse(value)"]
     J -->|Throws| V["throw E_INVALID_PERSISTED_JSON without parser cause"]
     J -->|Returns| C3{"acceptsValue(parsed)?"}
     C2 -->|No: parsed = value| C3
     C3 -->|False| V
-    C3 -->|Throws| X
+    C3 -->|Throws| Y["propagate predicate error unchanged"]
     C3 -->|True| C5["return parsed"]
 ```
 
-**Code references:** [jsonColumn](../src/json_column.ts#L171), [type predicates](../src/json_column.ts#L54), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).
+The package exceptions resolve their names through `columnIdentity`. Predicate exceptions go straight to Lucid or the direct caller.
+
+**Code references:** [jsonColumn](../src/json_column.ts#L171), [CheckedJsonColumn](../src/json_column.ts#L183), [columnIdentity](../src/column_identity.ts#L9), [JsonTypePredicate](../src/types.ts#L10), [column exceptions](../src/errors.ts).

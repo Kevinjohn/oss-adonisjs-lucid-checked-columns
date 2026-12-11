@@ -1,6 +1,6 @@
 # User story catalogue
 
-Reviewed source: `6a24544eef14e20735a8fdb1c2f57729358a2f34` (`main`, package v0.7.3). This review reconciles the v0.7.0 baseline `fdcd78d` and its targeted follow-ups. The six stories cover installed exports, model storage and hydration, JSON queries and standalone checks.
+Reviewed source: `6a24544eef14e20735a8fdb1c2f57729358a2f34` (`main`, package v0.7.3). The v0.7.0 catalogue at `fdcd78d` pinned its implementation review to `789dd78` (v0.6.0). This review checks all five carried-forward stories at the current source, including the intervening hook, driver and packaging changes. The sixth story documents the existing JSON query journey.
 
 ## Index
 

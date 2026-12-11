@@ -3,16 +3,19 @@
 ## Actors and boundaries
 
 - **Application developer**: declares Lucid model properties with the column helpers and chooses each JSON type predicate. The package provides no provider, routes, UI or `configure` hook.
-- **Lucid**: calls `prepare` for declared attributes included in a model write and `consume` for recognized columns present in the adapter result. A clean update can skip preparation and an omitted column has no incoming value to consume. Direct database queries bypass model hooks.
+- **Lucid**: calls `prepare` for declared attributes included in a model write and `consume` for recognized columns present in the adapter result. A clean update can skip preparation and an omitted column has no incoming value to consume. Raw database queries and model queries using `.pojo()` skip model hydration. Query-builder writes bypass model write hooks.
+
+On refusal, [`columnIdentity`](../src/column_identity.ts#L9) uses the model's table and database column name when the hook receives an attribute it can resolve on a Lucid model. Otherwise it uses the declared name pair. The host chooses how to handle the exception.
 
 ## Shared source map
 
 - Public exports: [`index.ts`](../index.ts).
+- Lucid 22.4.2 call sites: [column lookup](https://github.com/adonisjs/lucid/blob/f3c7ade6323307f451819c9f61cedc1948059069/src/orm/base_model/index.ts#L447), [write preparation](https://github.com/adonisjs/lucid/blob/f3c7ade6323307f451819c9f61cedc1948059069/src/orm/base_model/index.ts#L1355), [dirty tracking](https://github.com/adonisjs/lucid/blob/f3c7ade6323307f451819c9f61cedc1948059069/src/orm/base_model/index.ts#L1501), [query execution](https://github.com/adonisjs/lucid/blob/f3c7ade6323307f451819c9f61cedc1948059069/src/orm/query_builder/index.ts#L174), [hydration](https://github.com/adonisjs/lucid/blob/f3c7ade6323307f451819c9f61cedc1948059069/src/orm/base_model/index.ts#L1779).
 - JSON column, type predicates and the JSON column check: [`src/json_column.ts`](../src/json_column.ts).
 - ISO date and timestamp columns and predicates: [`src/iso_column.ts`](../src/iso_column.ts).
 - Installed consumer contracts and paths: [type entry](../src/types.ts), [manifest](../package.json).
 - Contracts, error messages and limits: [README](../README.md), [storage guide](../docs/guide/getting-started.md), [JSON query recipe](../docs/recipes/query-json-columns.md) and [API overview](../docs/reference/api-overview.md).
-- Test evidence: [`tests/json_column.spec.ts`](../tests/json_column.spec.ts), [`tests/iso_column.spec.ts`](../tests/iso_column.spec.ts).
+- Test evidence: [JSON hooks and predicates](../tests/json_column.spec.ts), [ISO hooks and predicates](../tests/iso_column.spec.ts), [SQLite and PostgreSQL model paths](../tests/database.spec.ts), [installed consumer](../tests/fixtures/release_consumer/tests/consumer.spec.ts).
 
 ## Availability
 
