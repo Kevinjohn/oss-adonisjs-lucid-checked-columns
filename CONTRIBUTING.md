@@ -29,6 +29,7 @@ Run the repository scripts, not the bare tools. They carry the flags used by CI.
 | `pnpm typecheck`                   | Runs TypeScript without emitting                                                 |
 | `pnpm quick:test`                  | Runs the Japa test suite                                                         |
 | `pnpm test`                        | Runs `pnpm lint` and `pnpm quick:test` with 100% coverage                        |
+| `pnpm check`                       | Runs formatting, lint, typecheck and the covered SQLite suite                    |
 | `pnpm test:pg`                     | Runs the suite with a temporary PostgreSQL 16 container                          |
 | `pnpm pg:start` and `pnpm pg:stop` | Start or stop the local PostgreSQL test container                                |
 | `pnpm build`                       | Compiles to `build/` and emits declarations                                      |
