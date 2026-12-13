@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { test } from '@japa/runner'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const releaseScript = join(root, 'bin/release_check.sh')
 const nodeBin = join(process.execPath, '..')
-const standardBin = '/usr/bin'
+const standardBins = ['/usr/bin', '/bin']
 const commands = ['awk', 'basename', 'bash', 'cut', 'git', 'ls', 'mkdir', 'node', 'rm', 'sed']
 const validDigest = 'a'.repeat(64)
 
@@ -28,7 +29,11 @@ async function makeReleaseCheckFixture(shasum?: 'fail' | 'empty' | 'malformed' |
   )
 
   for (const command of commands) {
-    const from = command === 'node' ? join(nodeBin, command) : join(standardBin, command)
+    const from =
+      command === 'node'
+        ? join(nodeBin, command)
+        : standardBins.map((directory) => join(directory, command)).find(existsSync)
+    if (!from) throw new Error(`Could not find standard command: ${command}`)
     await symlink(from, join(bin, command))
   }
 
