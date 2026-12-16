@@ -41,6 +41,12 @@ test.group('Package exports', () => {
 
   if (!process.env.TEST_BUILT_EXPORTS) return
 
+  test('build excludes tests and tooling directories', async () => {
+    const entries = await readdir(new URL('../build/', import.meta.url))
+    for (const directory of ['tests', 'bin'])
+      assert.ok(!entries.includes(directory), `Unexpected build/${directory}`)
+  })
+
   test('imports built entries and checks the packed files and declarations', async () => {
     const archiveRoot = await mkdtemp(join(tmpdir(), 'checked-columns-archive-'))
 
