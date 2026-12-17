@@ -1,6 +1,6 @@
 # User story catalogue
 
-Reviewed source: `6a24544eef14e20735a8fdb1c2f57729358a2f34` (`main`, package v0.7.3). The v0.7.0 catalogue at `fdcd78d` pinned its implementation review to `789dd78` (v0.6.0). This review checks all five carried-forward stories at the current source, including the intervening hook, driver and packaging changes. The sixth story documents the existing JSON query journey.
+Reviewed source: [`27230747f4206ab4a234821599c34cca6884eb39`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/27230747f4206ab4a234821599c34cca6884eb39) (`main`, package v0.7.4). All six stories carry forward from [`6a24544e`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/6a24544eef14e20735a8fdb1c2f57729358a2f34) (v0.7.3), including [querying checked JSON](US-COLUMN-06-query-checked-json.md). The review covers Lucid’s column hooks, SQLite and PostgreSQL storage, and the public imports available to an installed consumer.
 
 ## Index
 
