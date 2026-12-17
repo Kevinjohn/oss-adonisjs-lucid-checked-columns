@@ -40,7 +40,7 @@
     "pg:stop": "bash bin/pg.sh stop",
     "check:changed": "node --import=@poppinss/ts-exec --enable-source-maps bin/check_changed.ts",
     "precompile": "pnpm lint",
-    "compile": "tsdown && tsc --emitDeclarationOnly --declaration",
+    "compile": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly --declaration",
     "build": "pnpm compile",
     "test:built-exports": "pnpm build && TEST_BUILT_EXPORTS=1 pnpm quick:test --files=tests/package_exports.spec.ts",
     "test:consumer": "node --import=@poppinss/ts-exec --enable-source-maps bin/test_consumer.ts",
@@ -136,7 +136,6 @@
     "fixedExtension": false,
     "dts": false,
     "treeshake": false,
-    "sourcemaps": false,
     "target": "esnext"
   },
   "prettier": "@adonisjs/prettier-config",
