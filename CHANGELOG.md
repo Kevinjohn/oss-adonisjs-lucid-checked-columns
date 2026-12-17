@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.5 - 2026-12-17
+
+- Limit declaration builds to package sources, check that tests and tooling stay out of build output, and refresh development dependencies.
+
 ## 0.7.4 - 2026-12-11
 
 - Publish the guides, JSON query recipe and generated TypeScript API on GitHub Pages.
