@@ -4,7 +4,7 @@
 
 ## 0.7.5 - 2026-12-17
 
-- Development only: update release tooling and installation references; no runtime behavior changed.
+- Limit declaration builds to package sources, check that tests and tooling stay out of build output, and refresh development dependencies.
 
 ## 0.7.4 - 2026-12-11
 
