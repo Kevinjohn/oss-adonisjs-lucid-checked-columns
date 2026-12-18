@@ -106,7 +106,13 @@ test('release readiness prints a checked SHA-256 in a successful dry run', async
     await writeFile(output, '')
     const result = spawnSync('/bin/bash', [releaseScript], {
       cwd,
-      env: { ...process.env, PATH: path, GITHUB_OUTPUT: output, RELEASE_CONSUMER_TEST_EXIT: '0' },
+      env: {
+        ...process.env,
+        PATH: path,
+        GITHUB_OUTPUT: output,
+        GITHUB_SHA: 'a'.repeat(40),
+        RELEASE_CONSUMER_TEST_EXIT: '0',
+      },
       encoding: 'utf8',
     })
 
@@ -116,7 +122,10 @@ test('release readiness prints a checked SHA-256 in a successful dry run', async
     await readFile(join(cwd, 'smoke-attempted'))
     const notes = await readFile(join(cwd, 'tmp/release/notes.md'), 'utf8')
     assert.include(notes, `SHA-256: \`${validDigest}\``)
-    assert.equal(await readFile(output, 'utf8'), 'version=0.2.0\ntarball=candidate.tgz\n')
+    assert.match(
+      await readFile(output, 'utf8'),
+      /^version=0\.2\.0\ntarball=candidate\.tgz\nsha256=[a-f0-9]{64}\ncommit=[a-f0-9]{40}\nnotes_sha256=[a-f0-9]{64}\n$/
+    )
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }
@@ -138,7 +147,7 @@ test('release readiness fails after packing when checksum is missing, fails, emp
       await readFile(join(cwd, 'pack-completed'))
       assert.notInclude(result.stdout, 'ready:', `${kind ?? 'missing'} checksum utility`)
       if (kind === 'empty' || kind === 'malformed')
-        assert.include(result.stderr, 'invalid SHA-256 digest')
+        assert.include(result.stderr, 'Release archive SHA-256 is invalid')
     } finally {
       await rm(cwd, { recursive: true, force: true })
     }

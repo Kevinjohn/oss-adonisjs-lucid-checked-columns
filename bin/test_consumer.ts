@@ -1,4 +1,5 @@
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +16,12 @@ import {
   sanitizeConsumerError,
 } from './helpers/consumer_harness.ts'
 import { withConsumerPostgresSchema } from './helpers/consumer_schema.ts'
+import {
+  suppliedCandidateArchive,
+  verifyInstalledCandidate,
+  writeConsumerEvidence,
+  type CandidateArchive,
+} from './helpers/consumer_archive.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const fixture = join(root, 'tests/fixtures/release_consumer')
@@ -128,7 +135,7 @@ async function copyFixture(appRoot: string) {
   }
 }
 
-async function installConsumer(archive: string, appRoot: string, profile: Profile) {
+async function installConsumer(archive: CandidateArchive, appRoot: string, profile: Profile) {
   await copyFixture(appRoot)
   const manifestPath = join(appRoot, 'package.json')
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
@@ -142,7 +149,7 @@ async function installConsumer(archive: string, appRoot: string, profile: Profil
     manifest.dependencies[name] = peers[name]
   }
   manifest.devDependencies.typescript = peers.typescript
-  manifest.dependencies[packageName] = `file:${archive}`
+  manifest.dependencies[packageName] = `file:${archive.path}`
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 
   const packageManagerVersion = sourceManifest.packageManager.split('@').at(-1)
@@ -175,6 +182,10 @@ async function installConsumer(archive: string, appRoot: string, profile: Profil
       `Installed candidate metadata mismatch: ${installedManifest.name}@${installedManifest.version}`
     )
   }
+  await verifyInstalledCandidate(
+    archive,
+    await realpath(join(appRoot, 'node_modules', packageName))
+  )
   await runConsumerCommand('pnpm', ['exec', 'tsc'], appRoot, installerEnvironment)
   const actualVersions: Record<string, string> = {}
   for (const name of ['@adonisjs/core', '@adonisjs/lucid', 'luxon', 'typescript']) {
@@ -274,15 +285,26 @@ try {
     }
     assertConsumerActive()
     temporaryRoot = await mkdtemp(join(tmpdir(), 'checked-columns-consumer-'))
-    await runConsumerCommand('pnpm', ['build'], root)
-    const packRoot = join(temporaryRoot, 'package')
-    await mkdir(packRoot)
-    await runConsumerCommand('pnpm', ['pack', '--pack-destination', packRoot], root)
-    const archiveEntries = await readdir(packRoot)
-    if (archiveEntries.length !== 1 || !archiveEntries[0].endsWith('.tgz')) {
-      throw new Error(`Expected one package archive; found ${archiveEntries.length}`)
+    let archive = await suppliedCandidateArchive(sourceManifest.name, sourceManifest.version)
+    if (!archive) {
+      await runConsumerCommand('pnpm', ['build'], root)
+      const packRoot = join(temporaryRoot, 'package')
+      await mkdir(packRoot)
+      await runConsumerCommand('pnpm', ['pack', '--pack-destination', packRoot], root)
+      const archiveEntries = await readdir(packRoot)
+      if (archiveEntries.length !== 1 || !archiveEntries[0].endsWith('.tgz')) {
+        throw new Error(`Expected one package archive; found ${archiveEntries.length}`)
+      }
+      const path = join(packRoot, archiveEntries[0])
+      archive = {
+        path,
+        sha256: createHash('sha256')
+          .update(await readFile(path))
+          .digest('hex'),
+        name: sourceManifest.name,
+        version: sourceManifest.version,
+      }
     }
-    const archive = join(packRoot, archiveEntries[0])
     for (const profile of selectors.profiles) {
       assertConsumerActive()
       const appRoot = join(temporaryRoot, profile)
@@ -290,6 +312,7 @@ try {
       for (const selected of selectors.databases) {
         await runDatabase(appRoot, selected)
         console.log(`Installed consumer passed (${profile}, ${selected})`)
+        await writeConsumerEvidence(archive, profile, selected)
       }
     }
   }
