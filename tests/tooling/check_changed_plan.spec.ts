@@ -110,9 +110,9 @@ test('lockfile and workspace changes run lint and typecheck', ({ assert }) => {
 
 test('documentation inputs select source checking and a site build', ({ assert }) => {
   for (const path of [
-    'CONTRIBUTING.md',
+    '.github/CONTRIBUTING.md',
     'docs/guide/getting-started.md',
-    '.vitepress/navigation.ts',
+    'docs/.vitepress/navigation.ts',
     'bin/docs_check.ts',
     'index.ts',
     'src/json_column.ts',

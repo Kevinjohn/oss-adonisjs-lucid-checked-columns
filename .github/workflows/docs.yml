@@ -7,7 +7,6 @@ on:
     paths:
       - '**/*.md'
       - '.github/workflows/docs.yml'
-      - '.vitepress/**'
       - 'bin/docs_check.ts'
       - 'docs/**'
       - 'index.ts'
@@ -24,7 +23,6 @@ on:
     paths:
       - '**/*.md'
       - '.github/workflows/docs.yml'
-      - '.vitepress/**'
       - 'bin/docs_check.ts'
       - 'docs/**'
       - 'index.ts'
