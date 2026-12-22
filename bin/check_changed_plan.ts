@@ -43,7 +43,7 @@ const docsInputs = [
 const isDocsInput = (path: string) =>
   path.endsWith('.md') ||
   docsInputs.includes(path) ||
-  /^(docs|\.vitepress|patches|src|tests\/fixtures\/release_consumer)\//.test(path)
+  /^(docs|patches|src|tests\/fixtures\/release_consumer)\//.test(path)
 
 const isSpec = (path: string) =>
   /^tests\/.+\.spec\.ts$/.test(path) && !path.startsWith('tests/fixtures/')

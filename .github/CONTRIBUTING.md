@@ -47,7 +47,7 @@ set `CONSUMER_PG_EXTERNAL=1` and explicit `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_P
 creates and removes a uniquely named schema inside that database and checks PostgreSQL 16 plus the
 active schema before applying its migration.
 
-See [running database tests](README.md#running-database-tests) for parallel runs, local servers and
+See [running database tests](../README.md#running-database-tests) for parallel runs, local servers and
 cleanup after interruption.
 
 ## Documentation
@@ -71,7 +71,3 @@ The docs workflow builds and uploads the site on pull requests. It deploys to Gi
 successful builds from pushes to `main` and manual runs on `main`. For the first deployment, set the
 repository's **Settings → Pages → Source** to **GitHub Actions**. The build artifact is rooted at
 `docs/.vitepress/dist/` and served under `/oss-adonisjs-lucid-checked-columns/`.
-
-## Code of conduct
-
-Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

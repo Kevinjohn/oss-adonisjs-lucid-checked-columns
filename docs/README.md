@@ -17,5 +17,5 @@ there is no provider or migration to install.
 ## Project information
 
 - [Changelog](../CHANGELOG.md)
-- [Security policy](../SECURITY.md)
-- [Contributing](../CONTRIBUTING.md)
+- [Security policy](../.github/SECURITY.md)
+- [Contributing](../.github/CONTRIBUTING.md)

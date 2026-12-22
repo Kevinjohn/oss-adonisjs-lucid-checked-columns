@@ -190,8 +190,8 @@ creating it, retry when the container is visible. An empty lookup does not confi
   contracts, edge cases and Mermaid diagrams.
 - **Runnable examples**: used for checked JSON labels across all four apps in
   [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples).
-- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md),
-  [SECURITY.md](SECURITY.md).
+- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](.github/CONTRIBUTING.md),
+  [SECURITY.md](.github/SECURITY.md).
 
 ## License
 
