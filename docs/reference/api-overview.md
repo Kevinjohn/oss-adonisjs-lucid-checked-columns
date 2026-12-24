@@ -16,7 +16,7 @@ shared TypeScript types.
 
 ## Generate and preview the reference
 
-Install the repository dependencies on Node.js 24 and start the local documentation server.
+Install the repository dependencies on Node.js 24 (24.11.1 or later) and start the local documentation server.
 
 ```sh
 pnpm install --frozen-lockfile
