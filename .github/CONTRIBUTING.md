@@ -10,7 +10,7 @@
 
 ## Local setup
 
-You need Node.js 24 and pnpm. The repository pins Node 24 in `.nvmrc`.
+You need Node.js 24 (24.11.1 or later) and pnpm. The repository pins Node 24 in `.nvmrc`.
 
 ```sh
 nvm use
