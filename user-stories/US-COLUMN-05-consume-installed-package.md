@@ -3,7 +3,7 @@
 As an application developer, I want to import the published hooks and types into a Lucid model so my application can typecheck its declarations and read back what it writes.
 
 **Status:** Current in v0.7.4.
-**Access:** An ESM application with Node 24 or newer, AdonisJS core 7, Lucid 22 and a configured database adapter. For typed consumption the [package manifest](../package.json) declares the optional TypeScript peer range `^5.9.3 || ^6.0.3`.
+**Access:** An ESM application with Node 24.11.1 or newer, AdonisJS core 7, Lucid 22 and a configured database adapter. For typed consumption the [package manifest](../package.json) declares the optional TypeScript peer range `^5.9.3 || ^6.0.3`.
 **Entry:** Install the [v0.7.4 release](../README.md#install), then import runtime helpers from `@kevinjohn/adonisjs-lucid-checked-columns` and apply them with Lucid’s `@column`.
 **Documentation:** [Install](../README.md#install), [Use](../README.md#use), [API](../README.md#api).
 **Source:** [Root exports](../index.ts), [type entry](../src/types.ts), [package manifest](../package.json).

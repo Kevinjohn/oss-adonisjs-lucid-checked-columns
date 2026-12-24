@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Node.js 24.11.1 or later.
+
 ## 0.7.5 - 2026-12-17
 
 - Limit declaration builds to package sources, check that tests and tooling stay out of build output, and refresh development dependencies.
