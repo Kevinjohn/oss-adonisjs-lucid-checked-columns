@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/actions/workflows/checks.yml)
 [![coverage](https://codecov.io/gh/Kevinjohn/oss-adonisjs-lucid-checked-columns/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Kevinjohn/oss-adonisjs-lucid-checked-columns)
-[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
 > Pre-release (`0.7.5`). Installed from GitHub releases; not published to npm.
@@ -37,7 +37,7 @@ the exact `table` and `column` name instead of letting corrupt rows slip through
 
 ## Install
 
-Requires Node.js 24+, `@adonisjs/core ^7.0.0` and `@adonisjs/lucid ^22.0.0`
+Requires Node.js 24.11.1+, `@adonisjs/core ^7.0.0` and `@adonisjs/lucid ^22.0.0`
 ([0.7.5 release notes](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/tag/v0.7.5)):
 
 ```sh
