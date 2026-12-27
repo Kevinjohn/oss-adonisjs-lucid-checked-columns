@@ -23,6 +23,6 @@ pnpm install --frozen-lockfile
 pnpm docs:dev
 ```
 
-Open **API** in the top navigation to read the generated signatures. The generated reference is at
+Open **Generated API** in the sidebar to read the generated signatures. The generated reference is at
 `/reference/api/` under the site's base path. To generate the reference and build the complete site,
-run `pnpm docs:build`. The built site is written to `docs/.vitepress/dist`.
+run `pnpm docs:build`. The built site is written to `docs/dist`.

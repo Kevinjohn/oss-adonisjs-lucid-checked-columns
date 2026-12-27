@@ -54,12 +54,13 @@ cleanup after interruption.
 
 Run `pnpm install --frozen-lockfile` before using the documentation scripts.
 
-| Script            | What it does                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| `pnpm docs:check` | Validates repository Markdown links, anchors, and source examples from a fresh checkout |
-| `pnpm docs:api`   | Generates the API reference from the TypeScript entry points                            |
-| `pnpm docs:dev`   | Generates the API reference and serves the documentation site locally                   |
-| `pnpm docs:build` | Generates the API reference and builds the site into `docs/.vitepress/dist`             |
+| Script              | What it does                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm docs:check`   | Validates repository Markdown links, anchors, and source examples from a fresh checkout |
+| `pnpm docs:api`     | Generates the API reference from the TypeScript entry points                            |
+| `pnpm docs:dev`     | Generates the API reference and serves the documentation site locally                   |
+| `pnpm docs:build`   | Generates the API reference and builds the site into `docs/dist`                        |
+| `pnpm docs:preview` | Serves the built site locally with search enabled.                                      |
 
 The source check includes tracked and new, non-ignored Markdown. It runs before any API
 generation is needed. The site commands generate the reference themselves.
@@ -70,4 +71,4 @@ With `--static`, it still checks the Markdown and skips the site build.
 The docs workflow builds and uploads the site on pull requests. It deploys to GitHub Pages after
 successful builds from pushes to `main` and manual runs on `main`. For the first deployment, set the
 repository's **Settings → Pages → Source** to **GitHub Actions**. The build artifact is rooted at
-`docs/.vitepress/dist/` and served under `/oss-adonisjs-lucid-checked-columns/`.
+`docs/dist/` and served under `/oss-adonisjs-lucid-checked-columns/`.
