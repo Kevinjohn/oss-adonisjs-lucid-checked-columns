@@ -1,6 +1,6 @@
 {
   "name": "@kevinjohn/adonisjs-lucid-checked-columns",
-  "description": "Checked JSON, ISO date and ISO timestamp columns for AdonisJS Lucid models",
+  "description": "Checked JSON, ISO date, ISO timestamp and boolean columns for AdonisJS Lucid models",
   "version": "0.7.7",
   "engines": {
     "node": ">=24.11.1"

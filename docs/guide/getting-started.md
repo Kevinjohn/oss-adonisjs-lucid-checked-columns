@@ -18,13 +18,15 @@ Set up the host schema using the [storage requirements](#storage-and-query-bound
 
 ## Add checked columns
 
-Choose `jsonColumn` for a JSON text column, `isoDateColumn` for a `YYYY-MM-DD` text column, or
-`isoTimestampColumn` for a UTC `Date#toISOString()` text column. Add the returned options to the
+Choose `jsonColumn` for a JSON text column, `isoDateColumn` for a `YYYY-MM-DD` text column,
+`isoTimestampColumn` for a UTC `Date#toISOString()` text column, or `booleanColumn` for a
+`table.boolean(...)` column. Add the returned options to the
 Lucid `@column` decorator:
 
 ```ts
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import {
+  booleanColumn,
   isArrayOf,
   isBoolean,
   isOneOf,
@@ -50,6 +52,9 @@ export default class Hero extends BaseModel {
 
   @column(isoTimestampColumn('heroes', 'created_at'))
   declare createdAt: string
+
+  @column(booleanColumn('heroes', 'is_retired'))
+  declare isRetired: boolean | null
 }
 ```
 
@@ -62,15 +67,19 @@ For ISO dates, `isIsoDate` accepts only real calendar dates in four-digit years 
 `9999`. For timestamps, `isIsoTimestamp` accepts strings that round-trip exactly through
 `Date#toISOString()`, including three millisecond digits and a trailing `Z`.
 
+`booleanColumn` writes only `true`, `false` or `null`. On reads it also accepts the numbers `0` and
+`1`, which SQLite returns, and gives the model a boolean. PostgreSQL returns booleans.
+
 ## Validation and errors
 
 Lucid calls `prepare` while saving a model and `consume` while hydrating one. Both directions
-validate; the helpers refuse malformed persisted JSON, values outside the predicate, and noncanonical
-ISO strings. They do not coerce values. Exceptions include the table and column for internal
-diagnostics. `E_INVALID_ISO_COLUMN_VALUE` also reports whether the rejected value came from a write or
-a read. `E_JSON_COLUMN_ENCODING` retains the original encoding exception as its `cause`; that cause
-may contain sensitive values. Keep messages, names, causes, and stack traces out of public responses,
-and redact them before sending diagnostics to external systems.
+validate; the helpers refuse malformed persisted JSON, values outside the predicate, and
+noncanonical ISO strings. They do not coerce refused values. Exceptions include the table and column
+for internal diagnostics. `E_INVALID_ISO_COLUMN_VALUE` and `E_INVALID_BOOLEAN_COLUMN_VALUE` also
+report whether the rejected value came from a write or a read. `E_JSON_COLUMN_ENCODING` retains the
+original encoding exception as its `cause`; that cause may contain sensitive values. Keep messages,
+names, causes, and stack traces out of public responses, and redact them before sending diagnostics
+to external systems.
 
 ## Storage and query boundaries
 
@@ -91,6 +100,9 @@ and redact them before sending diagnostics to external systems.
 
 - Store ISO values in text columns. A native date or timestamp adapter result such as a JavaScript
   `Date` is refused; values are not converted.
+- Create a checked boolean column with `table.boolean(...)`. Strings such as `'true'` and `'0'` are
+  refused, so a text column fails every non-null read. So are the `0n` and `1n` that
+  `better-sqlite3` returns when `safeIntegers` is on.
 - Query-builder writes such as `Model.query().update()` bypass model `prepare` hooks. Route writes
   through model saves when validation is required.
 - Query predicates follow the database column type: text columns compare stored encodings,

@@ -75,6 +75,27 @@ export class InvalidIsoColumnValueException extends Exception {
   }
 }
 
+/**
+ * A value is not one the boolean column accepts. `direction` says whether a write (`prepare`) or a
+ * stored value (`consume`) was refused.
+ */
+export class InvalidBooleanColumnValueException extends Exception {
+  static code = 'E_INVALID_BOOLEAN_COLUMN_VALUE'
+  static status = 500
+
+  constructor(
+    readonly table: string,
+    readonly column: string,
+    readonly direction: 'write' | 'read'
+  ) {
+    super(
+      direction === 'write'
+        ? `Invalid boolean value for ${table}.${column}`
+        : `Invalid persisted boolean in ${table}.${column}`
+    )
+  }
+}
+
 /** Compatibility alias for {@link InvalidPersistedJsonException}. */
 export const E_INVALID_PERSISTED_JSON = InvalidPersistedJsonException
 /** Compatibility alias for {@link InvalidJsonColumnValueException}. */
@@ -85,3 +106,5 @@ export const E_UNDEFINED_JSON_COLUMN_VALUE = UndefinedJsonColumnValueException
 export const E_JSON_COLUMN_ENCODING = JsonColumnEncodingException
 /** Compatibility alias for {@link InvalidIsoColumnValueException}. */
 export const E_INVALID_ISO_COLUMN_VALUE = InvalidIsoColumnValueException
+/** Compatibility alias for {@link InvalidBooleanColumnValueException}. */
+export const E_INVALID_BOOLEAN_COLUMN_VALUE = InvalidBooleanColumnValueException

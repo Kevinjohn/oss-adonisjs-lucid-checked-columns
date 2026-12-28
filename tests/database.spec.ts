@@ -6,6 +6,7 @@ import { Database } from '@adonisjs/lucid/database'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { getActiveTest, test } from '@japa/runner'
 import {
+  booleanColumn,
   errors,
   isArrayOf,
   isBoolean,
@@ -70,6 +71,9 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
     table[storage]('stored_flags')
     table.text('stored_date')
     table.text('stored_timestamp')
+    table.boolean('stored_boolean')
+    table.integer('boolean_integer')
+    table.text('boolean_text')
     if (dbClient === 'pg') {
       table[storage]('stored_object')
       table.date('native_date')
@@ -113,6 +117,15 @@ async function createFixture(storage: (typeof jsonStorage)[number] = 'text') {
       columnName: 'stored_timestamp',
     })
     declare timestamp: string | null
+
+    @column({ ...booleanColumn('stale_table', 'stale_column'), columnName: 'stored_boolean' })
+    declare boolean: boolean | null
+
+    @column({ ...booleanColumn('stale_table', 'stale_column'), columnName: 'boolean_integer' })
+    declare booleanInteger: boolean | null
+
+    @column({ ...booleanColumn('stale_table', 'stale_column'), columnName: 'boolean_text' })
+    declare booleanText: boolean | null
 
     @column({ ...isoDateColumn('stale_table', 'stale_column'), columnName: 'native_date' })
     declare nativeDate: string | null
@@ -233,6 +246,51 @@ test.group(`Checked columns on ${dbClient}`, () => {
     assert.isNull(hydratedEmpty.date)
     assert.isNull(hydratedEmpty.timestamp)
   })
+
+  test('round-trips booleans and SQL null', async ({ assert }) => {
+    const { Reading, rows } = await createFixture()
+    for (const value of [true, false, null]) {
+      const reading = await Reading.create({ boolean: value })
+      const persisted = await rows().where('id', reading.id).firstOrFail()
+      assert.strictEqual(
+        persisted.stored_boolean,
+        dbClient === 'pg' || value === null ? value : Number(value)
+      )
+      const hydrated = await Reading.findOrFail(reading.id)
+      assert.strictEqual(hydrated.boolean, value)
+    }
+  })
+
+  test('refuses an invalid boolean save with its model identity', async ({ assert }) => {
+    const { Reading, rows, tableName } = await createFixture()
+    const error: unknown = await Reading.create({ boolean: 1 as never }).then(
+      () => assert.fail('Saving should refuse a number'),
+      (cause: unknown) => cause
+    )
+    if (!(error instanceof errors.E_INVALID_BOOLEAN_COLUMN_VALUE)) throw error
+    assert.include(error, { table: tableName, column: 'stored_boolean', direction: 'write' })
+    assert.isEmpty(await rows())
+  })
+
+  for (const [name, value] of [
+    ['boolean_integer', 2],
+    ['boolean_text', 'true'],
+    ['boolean_text', '0'],
+  ] as const) {
+    test(`refuses a stored ${JSON.stringify(value)} in ${name}`, async ({ assert }) => {
+      const { Reading, rows, tableName } = await createFixture()
+      const reading = await Reading.create({ boolean: true })
+      await rows()
+        .where('id', reading.id)
+        .update({ [name]: value })
+      const error: unknown = await Reading.findOrFail(reading.id).then(
+        () => assert.fail('Hydration should refuse a value that is not a boolean'),
+        (cause: unknown) => cause
+      )
+      if (!(error instanceof errors.E_INVALID_BOOLEAN_COLUMN_VALUE)) throw error
+      assert.include(error, { table: tableName, column: name, direction: 'read' })
+    })
+  }
 
   test('refuses invalid JSON and ISO saves with their model identities', async ({ assert }) => {
     const { Reading, rows, tableName } = await createFixture()
