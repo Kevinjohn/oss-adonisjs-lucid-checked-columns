@@ -6,6 +6,7 @@ import { LoggerFactory } from '@adonisjs/core/factories/logger'
 import { Database } from '@adonisjs/lucid/database'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import {
+  booleanColumn,
   errors,
   isArrayOf,
   isBoolean,
@@ -16,6 +17,7 @@ import {
   isoDateColumn,
   isoTimestampColumn,
   jsonColumn,
+  type BooleanColumnOptions,
   type IsoColumnOptions,
   type IsoDate,
   type IsoTimestamp,
@@ -23,6 +25,7 @@ import {
   type JsonTypePredicate as RootTypePredicate,
 } from '@kevinjohn/adonisjs-lucid-checked-columns'
 import type {
+  BooleanColumnOptions as SubpathBooleanOptions,
   IsoColumnOptions as SubpathIsoOptions,
   IsoDate as SubpathDate,
   IsoTimestamp as SubpathTimestamp,
@@ -77,14 +80,15 @@ class QueuedRecord extends BaseModel {
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
-// The root and /types entries must expose the same five type identities.
+// The root and /types entries must expose the same six type identities.
 export const sameTypeIdentities: [
   Equal<IsoDate, SubpathDate>,
   Equal<IsoTimestamp, SubpathTimestamp>,
   Equal<IsoColumnOptions<IsoDate>, SubpathIsoOptions<SubpathDate>>,
   Equal<JsonColumnOptions<string[]>, SubpathJsonOptions<string[]>>,
   Equal<RootTypePredicate<IsoDate>, JsonTypePredicate<SubpathDate>>,
-] = [true, true, true, true, true]
+  Equal<BooleanColumnOptions, SubpathBooleanOptions>,
+] = [true, true, true, true, true, true]
 
 // Verify that unresolved declaration re-exports cannot silently pass this consumer's typecheck.
 export function typecheckColumnHooks() {
@@ -92,6 +96,8 @@ export function typecheckColumnHooks() {
   jsonColumn('release_records', 'labels', isArrayOf(isBoolean)).prepare(['true'])
   // @ts-expect-error ISO date preparation requires a date string.
   isoDateColumn('release_records', 'date').prepare(1)
+  // @ts-expect-error Boolean preparation requires a boolean.
+  booleanColumn('release_records', 'verified').prepare(1)
 }
 
 try {

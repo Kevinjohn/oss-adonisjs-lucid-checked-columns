@@ -153,7 +153,8 @@ time zone explicitly for timestamps stored without one.
   (`table.text(...)`). A native date or timestamp column whose driver returns a `Date` fails every
   read; values are refused, not converted.
 - **Boolean columns for booleans.** Create the column with `table.boolean(...)`. `booleanColumn`
-  refuses strings such as `'true'` and `'0'`, so a text column fails every non-null read.
+  refuses strings such as `'true'` and `'0'`, so a text column fails every non-null read. It
+  also refuses the `0n` and `1n` that `better-sqlite3` returns when `safeIntegers` is on.
 - **Widening a JSON predicate.** One stored value the predicate rejects fails every query that
   hydrates its row, preloads included. Deploy the wider reader everywhere before writing new
   values. Once they are stored, the oldest safe rollback target is the wider reader; rolling back

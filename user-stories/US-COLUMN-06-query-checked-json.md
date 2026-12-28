@@ -7,7 +7,7 @@ As an application developer, I want to find records by the JSON values they stor
 **Entry:** Use Lucid's `Model.query().where(column, binding)`. Choose the comparison and binding for the database column type.
 **Documentation:** [Query checked JSON columns](../docs/recipes/query-json-columns.md) and [storage and query boundaries](../docs/guide/getting-started.md#storage-and-query-boundaries).
 **Source:** [Checked JSON hooks](../src/json_column.ts).
-**Coverage:** [Text scalar lookup, find-or-create and builder writes](../tests/fixtures/release_consumer/model.ts#L164-L186), [native JSON constraints](../tests/database.spec.ts#L198-L216) and [JSONB lookup with a projection and normalization refusal](../tests/database.spec.ts#L295-L325).
+**Coverage:** [Text scalar lookup, find-or-create and builder writes](../tests/fixtures/release_consumer/model.ts#L170-L192), [native JSON constraints](../tests/database.spec.ts#L211-L229) and [JSONB lookup with a projection and normalization refusal](../tests/database.spec.ts#L353-L383).
 
 ## Acceptance criteria
 
@@ -54,4 +54,4 @@ flowchart TD
     F --> R
 ```
 
-**Code references:** [Lucid call sites](REFERENCE.md#shared-source-map), [hydration hook](../src/json_column.ts#L228), [stored JSON exception](../src/errors.ts#L4), [model query fixture](../tests/fixtures/release_consumer/model.ts#L164-L186), [PostgreSQL projection fixture](../tests/database.spec.ts#L295-L325).
+**Code references:** [Lucid call sites](REFERENCE.md#shared-source-map), [hydration hook](../src/json_column.ts#L228), [stored JSON exception](../src/errors.ts#L4), [model query fixture](../tests/fixtures/release_consumer/model.ts#L170-L192), [PostgreSQL projection fixture](../tests/database.spec.ts#L353-L383).

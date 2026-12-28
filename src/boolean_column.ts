@@ -41,7 +41,7 @@ export class CheckedBooleanColumn implements BooleanColumnOptions {
  * Column options for a nullable boolean stored in a `table.boolean(...)` column. A write accepts
  * `true`, `false` or `null`. A read also accepts the numbers `0` and `1`, which SQLite drivers
  * return, and gives the model a boolean. Anything else is refused, including strings such as
- * `'true'` and `'0'`.
+ * `'true'` and `'0'`, and the `0n` and `1n` that `better-sqlite3` returns with safe integers on.
  * When Lucid calls a hook, exceptions name the model's table and the column's `columnName`; `table`
  * and `column` name it when a hook is called directly. Exceptions name the column, not the row.
  * @throws errors.E_INVALID_BOOLEAN_COLUMN_VALUE when a written or stored value is refused;

@@ -31,7 +31,7 @@ export type IsoColumnOptions<T extends string> = {
 export type BooleanColumnOptions = {
   /** Refuse a value that is not a boolean before Lucid stores it. `null` passes through. */
   prepare(value: boolean | null, attribute?: string, model?: LucidRow): boolean | null
-  /** Convert a stored `0` or `1` to a boolean and refuse other values. `null` passes through. */
+  /** Keep booleans, convert a stored `0` or `1`, and refuse other values. `null` passes through. */
   consume(value: unknown, attribute?: string, model?: LucidRow): boolean | null
 }
 
