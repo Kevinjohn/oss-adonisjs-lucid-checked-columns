@@ -1,6 +1,6 @@
 # US-COLUMN-07 — Store a checked boolean
 
-As an application developer, I want a nullable boolean property that behaves the same on SQLite and PostgreSQL so that the model never holds `0`, `1` or a string in place of a boolean.
+As an application developer, I want a nullable boolean property that behaves the same on SQLite and PostgreSQL so that a loaded model never holds `0`, `1` or a string in place of a boolean.
 
 **Status:** Current; unreleased.
 **Access:** Application developer who declares the Lucid model. Hooks apply when Lucid includes the property in a model write or receives its column during model hydration.
@@ -20,6 +20,7 @@ As an application developer, I want a nullable boolean property that behaves the
 - A read accepts `true`, `false`, `null` and the numbers `0` and `1`; `0` becomes `false` and `1` becomes `true`.
 - Any other value, including `'true'`, `'0'`, `undefined` and other numbers, throws `errors.E_INVALID_BOOLEAN_COLUMN_VALUE` with the table, column and `direction`: `'write'` on save (`Invalid boolean value for <table>.<column>`) or `'read'` on hydration (`Invalid persisted boolean in <table>.<column>`).
 - Exceptions follow the shared [error identity](REFERENCE.md#actors-and-boundaries). Query-builder writes bypass the helper.
+- Assigning or serializing a property checks nothing: an invalid assigned value stays on the instance, even after a save refuses it.
 
 ## User flow
 

@@ -18,6 +18,7 @@ const neverBoolean = [
   0n,
   1n,
   undefined,
+  Object(true),
   {},
   [],
 ]
@@ -44,6 +45,8 @@ test.group('booleanColumn', () => {
         run()
       } catch (error) {
         if (!(error instanceof errors.E_INVALID_BOOLEAN_COLUMN_VALUE)) throw error
+        // The refused value is never attached.
+        assert.isUndefined(error.cause)
         return error
       }
       return assert.fail('the hook should throw')
