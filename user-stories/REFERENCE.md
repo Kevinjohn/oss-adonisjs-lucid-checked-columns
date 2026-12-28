@@ -16,7 +16,7 @@ On refusal, [`columnIdentity`](../src/column_identity.ts#L9) uses the model's ta
 - Boolean column: [`src/boolean_column.ts`](../src/boolean_column.ts).
 - Installed consumer contracts and paths: [type entry](../src/types.ts), [manifest](../package.json).
 - Contracts, error messages and limits: [README](../README.md), [storage guide](../docs/guide/getting-started.md), [JSON query recipe](../docs/recipes/query-json-columns.md) and [API overview](../docs/reference/api-overview.md).
-- Test evidence: [JSON hooks and predicates](../tests/json_column.spec.ts), [ISO hooks and predicates](../tests/iso_column.spec.ts), [SQLite and PostgreSQL model paths](../tests/database.spec.ts), [installed consumer](../tests/fixtures/release_consumer/tests/consumer.spec.ts).
+- Test evidence: [JSON hooks and predicates](../tests/json_column.spec.ts), [ISO hooks and predicates](../tests/iso_column.spec.ts), [boolean hooks](../tests/boolean_column.spec.ts), [SQLite and PostgreSQL model paths](../tests/database.spec.ts), [installed consumer](../tests/fixtures/release_consumer/tests/consumer.spec.ts).
 
 ## Availability
 
