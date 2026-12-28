@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `booleanColumn(table, column)` for nullable boolean columns on SQLite and PostgreSQL. Writes
+  accept `true`, `false` or `null`; reads also accept the numbers `0` and `1` and return a boolean.
+  Any other value throws `E_INVALID_BOOLEAN_COLUMN_VALUE` with `table`, `column` and `direction`.
+
 ## 0.7.7 - 2026-12-27
 
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks

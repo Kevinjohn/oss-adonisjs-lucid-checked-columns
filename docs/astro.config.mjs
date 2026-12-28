@@ -21,7 +21,8 @@ export default defineConfig({
     sections,
     starlight({
       title: 'Lucid Checked Columns',
-      description: 'Checked JSON, ISO date, and ISO timestamp columns for AdonisJS 7 Lucid models',
+      description:
+        'Checked JSON, ISO date, ISO timestamp, and boolean columns for AdonisJS 7 Lucid models',
       locales: { root: { label: 'English', lang: 'en-GB' } },
       social: [{ icon: 'github', label: 'GitHub', href: repository }],
       editLink: { baseUrl: repository + '/edit/main/docs/' },

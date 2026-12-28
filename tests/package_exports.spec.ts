@@ -18,6 +18,7 @@ const expectedFiles = [
   'README.md',
   'build/index.d.ts',
   'build/index.js',
+  'build/src/boolean_column.d.ts',
   'build/src/column_identity.d.ts',
   'build/src/errors.d.ts',
   'build/src/iso_column.d.ts',

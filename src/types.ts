@@ -27,6 +27,14 @@ export type IsoColumnOptions<T extends string> = {
   consume(value: unknown, attribute?: string, model?: LucidRow): T | null
 }
 
+/** Column options returned by `booleanColumn`; pass them to Lucid's `@column` decorator. */
+export type BooleanColumnOptions = {
+  /** Refuse a value that is not a boolean before Lucid stores it. `null` passes through. */
+  prepare(value: boolean | null, attribute?: string, model?: LucidRow): boolean | null
+  /** Convert a stored `0` or `1` to a boolean and refuse other values. `null` passes through. */
+  consume(value: unknown, attribute?: string, model?: LucidRow): boolean | null
+}
+
 declare const isoDateBrand: unique symbol
 declare const isoTimestampBrand: unique symbol
 /** A calendar date narrowed by `isIsoDate`, in canonical YYYY-MM-DD form. */

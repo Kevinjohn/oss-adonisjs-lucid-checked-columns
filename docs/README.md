@@ -1,7 +1,7 @@
 # Lucid Checked Columns
 
-Bidirectional runtime validation for JSON text, canonical ISO dates, and UTC ISO timestamps on
-AdonisJS 7 Lucid model columns. The helpers return `prepare` and `consume` options for `@column`;
+Bidirectional runtime validation for JSON text, canonical ISO dates, UTC ISO timestamps, and
+booleans on AdonisJS 7 Lucid model columns. The helpers return `prepare` and `consume` options for `@column`;
 there is no provider or migration to install.
 
 ## Start here

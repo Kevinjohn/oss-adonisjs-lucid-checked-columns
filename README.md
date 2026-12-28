@@ -15,6 +15,7 @@ Bidirectional runtime validation for AdonisJS 7 Lucid model columns:
 - JSON columns (with composable TypeScript type predicates)
 - ISO dates (`YYYY-MM-DD`)
 - UTC ISO timestamps (`Date#toISOString()` format)
+- Booleans stored as `0`/`1` (SQLite) or `true`/`false` (PostgreSQL)
 
 TypeScript types on a Lucid `@column` property disappear at runtime. If a migration, script or
 broken write puts malformed JSON, a wrong enum value or a non-canonical date string into a text
@@ -49,6 +50,7 @@ pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/release
 ```ts
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import {
+  booleanColumn,
   isArrayOf,
   isBoolean,
   isOneOf,
@@ -74,6 +76,9 @@ export default class Hero extends BaseModel {
 
   @column(isoTimestampColumn('heroes', 'created_at')) // text column
   declare createdAt: string
+
+  @column(booleanColumn('heroes', 'is_retired')) // boolean column
+  declare isRetired: boolean | null
 }
 ```
 
@@ -84,6 +89,7 @@ export default class Hero extends BaseModel {
 | `jsonColumn(table, column, predicate)`            | Validates JSON in both directions and passes through SQL `NULL`              |
 | `isoDateColumn(table, column)`                    | Enforces canonical calendar dates (`YYYY-MM-DD`, years `0001`–`9999`)        |
 | `isoTimestampColumn(table, column)`               | Enforces `Date#toISOString()` UTC format (3 ms digits, trailing `Z`)         |
+| `booleanColumn(table, column)`                    | Writes booleans; reads booleans or the numbers `0` and `1` as booleans       |
 | `isBoolean`, `isOneOf(values)`, `isArrayOf(pred)` | Composable JSON type predicates (plus `isIsoDate`, `isIsoTimestamp`)         |
 | `isJsonColumn(options)`                           | Checks for the JSON-column marker in options (pass `Model.$getColumn(name)`) |
 
@@ -94,14 +100,16 @@ timestamp policy in your application.
 ## Errors
 
 Exceptions exported on `errors`: `E_INVALID_PERSISTED_JSON`, `E_INVALID_JSON_COLUMN_VALUE`,
-`E_UNDEFINED_JSON_COLUMN_VALUE`, `E_JSON_COLUMN_ENCODING`, `E_INVALID_ISO_COLUMN_VALUE`. Types are
-also exported from `@kevinjohn/adonisjs-lucid-checked-columns/types`.
+`E_UNDEFINED_JSON_COLUMN_VALUE`, `E_JSON_COLUMN_ENCODING`, `E_INVALID_ISO_COLUMN_VALUE`,
+`E_INVALID_BOOLEAN_COLUMN_VALUE`. Types are also exported from
+`@kevinjohn/adonisjs-lucid-checked-columns/types`.
 
 Exception messages identify the table and column and say whether a write or a stored value was
-refused; `E_INVALID_ISO_COLUMN_VALUE` also carries `direction` (`'write'` or `'read'`). When `JSON.stringify` throws, `E_JSON_COLUMN_ENCODING`
-keeps the original exception as its `cause`. That cause can contain sensitive data, for example when
-application-defined `toJSON` code throws. On reads, `E_INVALID_PERSISTED_JSON` omits the parser error
-because it can quote stored data.
+refused; `E_INVALID_ISO_COLUMN_VALUE` and `E_INVALID_BOOLEAN_COLUMN_VALUE` also carry `direction`
+(`'write'` or `'read'`). When `JSON.stringify` throws, `E_JSON_COLUMN_ENCODING` keeps the original
+exception as its `cause`. That cause can contain sensitive data, for example when
+application-defined `toJSON` code throws. On reads, `E_INVALID_PERSISTED_JSON` omits the parser
+error because it can quote stored data.
 
 In your application's error handler, map these exceptions to a generic public error. Keep table and
 column names, exception messages, stack traces and causes internal. Redact sensitive details before
@@ -144,6 +152,8 @@ time zone explicitly for timestamps stored without one.
   return `null` or the identical canonical string, so store them in a text column
   (`table.text(...)`). A native date or timestamp column whose driver returns a `Date` fails every
   read; values are refused, not converted.
+- **Boolean columns for booleans.** Create the column with `table.boolean(...)`. `booleanColumn`
+  refuses strings such as `'true'` and `'0'`, so a text column fails every non-null read.
 - **Widening a JSON predicate.** One stored value the predicate rejects fails every query that
   hydrates its row, preloads included. Deploy the wider reader everywhere before writing new
   values. Once they are stored, the oldest safe rollback target is the wider reader; rolling back
