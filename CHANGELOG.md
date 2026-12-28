@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-28
 
 - Add `booleanColumn(table, column)` for nullable boolean columns on SQLite and PostgreSQL. Writes
   accept `true`, `false` or `null`; reads also accept the numbers `0` and `1` and return a boolean.

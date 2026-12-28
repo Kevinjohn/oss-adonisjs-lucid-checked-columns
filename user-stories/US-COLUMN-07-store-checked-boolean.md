@@ -2,7 +2,7 @@
 
 As an application developer, I want a nullable boolean property that behaves the same on SQLite and PostgreSQL so that a loaded model never holds `0`, `1` or a string in place of a boolean.
 
-**Status:** Current; unreleased.
+**Status:** Current since v0.8.0.
 **Access:** Application developer who declares the Lucid model. Hooks apply when Lucid includes the property in a model write or receives its column during model hydration.
 **Entry:** `@column(booleanColumn(table, column))` on a Lucid model property.
 **Documentation:** [Use](../README.md#use), [API](../README.md#api), [Errors](../README.md#errors), [Limits](../README.md#limits).
