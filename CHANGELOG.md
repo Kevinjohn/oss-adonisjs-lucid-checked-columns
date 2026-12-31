@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 - 2026-12-31
+
+### Changed
+
+- Link the recipe overview from the sidebar and clarify how to test checked columns.
+
 ## 0.8.0 - 2026-12-28
 
 - Add `booleanColumn(table, column)` for nullable boolean columns on SQLite and PostgreSQL. Writes
