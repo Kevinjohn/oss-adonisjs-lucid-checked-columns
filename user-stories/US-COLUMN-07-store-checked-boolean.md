@@ -37,9 +37,11 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["booleanColumn(table, column)"] --> B["new CheckedBooleanColumn"]
-    B -->|Write| W{"prepare: null or boolean?"}
-    B -->|Hydration| R{"consume: null or boolean?"}
+    A["Host declares @column(booleanColumn(table, column))"] --> B["booleanColumn returns new CheckedBooleanColumn options"]
+    B -->|Included model write| WP["Lucid calls prepare(value, attribute?, model?)"]
+    B -->|Recognized hydrated column| RP["Lucid calls consume(value, attribute?, model?)"]
+    WP --> W{"null or boolean?"}
+    RP --> R{"null or boolean?"}
     W -->|Yes| K["return value unchanged"]
     R -->|Yes| K
     R -->|No| Z{"0 or 1?"}

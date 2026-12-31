@@ -1,6 +1,6 @@
 # User story catalogue
 
-Reviewed source: [`27230747f4206ab4a234821599c34cca6884eb39`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/27230747f4206ab4a234821599c34cca6884eb39) (`main`, package v0.7.4). All six stories carry forward from [`6a24544e`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/6a24544eef14e20735a8fdb1c2f57729358a2f34) (v0.7.3), including [querying checked JSON](US-COLUMN-06-query-checked-json.md). [Storing a checked boolean](US-COLUMN-07-store-checked-boolean.md) was added after that review. The review covers Lucid’s column hooks, SQLite and PostgreSQL storage, and the public imports available to an installed consumer.
+Reviewed source: [`01d8c757b25ff07aabb13bff6f853d2cd399df59`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/01d8c757b25ff07aabb13bff6f853d2cd399df59) (`main`, package v0.8.0). The previous reviewed source pin was [`27230747f4206ab4a234821599c34cca6884eb39`](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/commit/27230747f4206ab4a234821599c34cca6884eb39) (v0.7.4). This refresh reconciles the boolean column helper, exception and exports, plus the Node.js 24.11.1 floor, across all seven retained stories.
 
 ## Index
 

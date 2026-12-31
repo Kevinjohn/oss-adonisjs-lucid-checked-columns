@@ -5,7 +5,10 @@ export const sidebar = [
   },
   {
     label: 'Recipes',
-    items: [{ label: 'Query JSON columns', slug: 'recipes/query-json-columns' }],
+    items: [
+      { label: 'Overview', slug: 'recipes' },
+      { label: 'Query JSON columns', slug: 'recipes/query-json-columns' },
+    ],
   },
   {
     label: 'Reference',
