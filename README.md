@@ -5,7 +5,7 @@
 [![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.8.1`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.8.2`). Installed from GitHub releases; not published to npm.
 
 [Searchable documentation](https://kevinjohn.github.io/oss-adonisjs-lucid-checked-columns/) ·
 [Documentation on GitHub](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/blob/main/docs/README.md)
@@ -39,10 +39,10 @@ the exact `table` and `column` name instead of letting corrupt rows slip through
 ## Install
 
 Requires Node.js 24.11.1+, `@adonisjs/core ^7.0.0` and `@adonisjs/lucid ^22.0.0`
-([0.8.1 release notes](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/tag/v0.8.1)):
+([0.8.2 release notes](https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/tag/v0.8.2)):
 
 ```sh
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.8.1/kevinjohn-adonisjs-lucid-checked-columns-0.8.1.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-lucid-checked-columns/releases/download/v0.8.2/kevinjohn-adonisjs-lucid-checked-columns-0.8.2.tgz
 ```
 
 ## Use
